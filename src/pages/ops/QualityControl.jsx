@@ -7,6 +7,16 @@ import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { v6, useLoad, num, idemKey } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
+/** Readable names for the machine-sheet targets: "Film thickness (µm)", "Station 2 · Ink color". */
+function targetLabels(schema) {
+  const out = {};
+  if (!schema) return out;
+  for (const s of schema.sections || []) for (const f of s.fields || []) out[`${s.key}.${f.key}`] = f.label + (f.unit ? ` (${f.unit})` : '');
+  const st = schema.stations;
+  if (st) for (let i = 1; i <= (st.count || 0); i += 1) for (const p of st.params || []) out[`station.${i}.${p.key}`] = `Station ${i} · ${p.label}`;
+  return out;
+}
+
 export default function QualityControl() {
   const st = useLoad(() => v6.pos('QC_HOLD,QC_CLEARED,REJECTED'), []);
   const qcr = useLoad(() => v6.report('qc'), []);
@@ -19,8 +29,9 @@ export default function QualityControl() {
     const d = await act.run(() => v6.po(p.id));
     if (!d) return;
     const tg = (d.snapshot && d.snapshot.mdsSetting && d.snapshot.mdsSetting.values) || {};
+    const label = targetLabels(d.snapshot && d.snapshot.template && d.snapshot.template.fieldSchema);
     setF({ decision: 'CLEARED', inspector: '', acceptedQty: String(d.reportedGood ?? ''), reason: '',
-      checks: Object.entries(tg).slice(0, 40).map(([k, v]) => ({ parameter: k, target: v, observed: '', ok: true })) });
+      checks: Object.entries(tg).slice(0, 40).map(([k, v]) => ({ parameter: label[k] || k, target: v, observed: '', ok: true })) });
     setDlg({ kind: 'qc', p: d, key: idemKey('qc') });
   }
   async function submit() {
