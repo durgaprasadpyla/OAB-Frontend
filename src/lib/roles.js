@@ -55,6 +55,9 @@ export function landingPath(role) {
   }
 }
 
+/** BloomFlex V6: the logins that reach the Operations workspace (each sees only its own pages). */
+export const V6_ROLES = ['superadmin', 'user', 'padmin', 'qc', 'jss', 'planner', 'ppc', 'pm', 'plant', 'mis', 'plan', 'stores', 'dispatch', 'account', 'u1', 'u2'];
+
 /** Operational nav tabs, role-gated (Dashboard = superadmin, P Dashboard = padmin/superadmin). */
 export function navTabs(role) {
   if (!OPS_ROLES.includes(role)) return [];
@@ -93,6 +96,8 @@ export function navTabs(role) {
   // Future projections: what sales expect to sell before the POs exist. The Sales
   // Admin owns the entry; Super Admin reads it alongside the rest of the business.
   if (role === 'superadmin') tabs.push({ to: '/projections', label: '📈 Projections' });
+  // BloomFlex V6: the Operations workspace (JSS → production orders → QC → dispatch).
+  tabs.push({ to: '/ops', label: '⚙ Operations', match: '/ops' });
   return tabs;
 }
 
@@ -151,5 +156,7 @@ export function canAccess(role, path) {
   // jss login reaches this page and no other (it is not an ops role, so every path
   // above is already false for it); the Super Admin may open it too.
   if (p === '/jss') return role === 'jss' || role === 'superadmin';
+  // BloomFlex V6 Operations workspace (and its sub-pages).
+  if (p === '/ops' || p.startsWith('/ops/')) return V6_ROLES.includes(role);
   return false;
 }

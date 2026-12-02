@@ -36,6 +36,7 @@ import Stores from './pages/Stores.jsx';
 import Projections from './pages/Projections.jsx';
 import JssDesk from './pages/JssDesk.jsx';
 import OpsOverview from './pages/OpsOverview.jsx';
+import OpsWorkspace from './pages/ops/OpsWorkspace.jsx';
 import ChangePasswordGate from './components/ChangePasswordGate.jsx';
 
 function Protected({ children }) {
@@ -93,6 +94,8 @@ export default function App() {
         <Route path="/stores" element={<RoleRoute path="/stores"><Stores /></RoleRoute>} />
         {/* 30.09 §QC — the JSS login: the Super Admin's JSS editor, on its own. */}
         <Route path="/jss" element={<RoleRoute path="/jss"><JssDesk /></RoleRoute>} />
+        {/* BloomFlex V6 — the Operations workspace, next to every role's own screens. */}
+        <Route path="/ops/*" element={<RoleRoute path="/ops"><OpsWorkspace /></RoleRoute>} />
         <Route path="*" element={<Landing />} />
       </Route>
     </Routes>

@@ -312,6 +312,8 @@ export default function NewPO() {
         width: r.width, material: r.material, mic: r.mic, height: r.height, filmWidth: r.filmWidth,
         gsm: r.gsm, dispatchForm: r.dispatchForm, pouchingMachines: r.pouchingMachines,
         warehouseName: r.warehouseName || '',
+        // BloomFlex V6: the customer's PO price is kept on the order (its sales order price)
+        ...(r.poPrice !== undefined && r.poPrice !== null && String(r.poPrice).trim() !== '' && Number.isFinite(Number(r.poPrice)) ? { unitPrice: Number(r.poPrice) } : {}),
       }));
       const resp = await ordersApi.createSalesOrders({ poNum: poNum.trim(), poDate, poExp, customer, dispLoc: loc, warehouseName: warehouse, items });
       await reloadModule('oab');

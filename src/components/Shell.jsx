@@ -2,7 +2,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { useData } from '../data.jsx';
 import { specIndex } from '../lib/specs.js';
-import { navTabs, OPS_ROLES } from '../lib/roles.js';
+import { navTabs, OPS_ROLES, V6_ROLES, landingPath } from '../lib/roles.js';
 import RoleSwitcher from './RoleSwitcher.jsx';
 import { exportAOA } from '../lib/xlsx.js';
 import { today } from '../lib/format.js';
@@ -57,8 +57,16 @@ const ROLE_BAR = {
  * than one screen, a white tab bar with its links. Same links, same actions as the
  * old coloured bar (`cfg.bg` is no longer drawn — every login shares the V2 frame).
  */
-function RoleBar({ cfg, who, switcher, onSignOut, onNav, activePath }) {
-  const links = cfg.links || [];
+/** BloomFlex V6: every login that uses the Operations workspace gets a link to it beside its own screen(s). */
+function linksWithOps(cfg, role) {
+  const base = cfg.links || [];
+  if (!V6_ROLES.includes(role)) return base;
+  const own = base.length ? base : [{ to: landingPath(role), label: cfg.sub || 'Home' }];
+  return [...own, { to: '/ops', label: '⚙ Operations' }];
+}
+
+function RoleBar({ cfg, who, switcher, onSignOut, onNav, activePath, role }) {
+  const links = linksWithOps(cfg, role);
   return (
     <>
       <header className="v2-top">
@@ -73,7 +81,7 @@ function RoleBar({ cfg, who, switcher, onSignOut, onNav, activePath }) {
       {links.length > 0 && (
         <nav className="v2-tabbar">
           {links.map((l) => (
-            <button key={l.to} className={'v2-nav' + (activePath === l.to ? ' on' : '')} onClick={() => onNav(l.to)}>{l.label}</button>
+            <button key={l.to} className={'v2-nav' + (activePath === l.to || (l.to === '/ops' && String(activePath).startsWith('/ops')) ? ' on' : '')} onClick={() => onNav(l.to)}>{l.label}</button>
           ))}
         </nav>
       )}
@@ -100,6 +108,7 @@ export default function Shell() {
   function signOut() { logout(); nav('/login', { replace: true }); }
 
   function tabActive(t) {
+    if (t.match === '/ops') return loc.pathname.startsWith('/ops');
     if (t.match === '/oab') {
       const sheet = new URLSearchParams(loc.search).get('sheet') || 'SF';
       return loc.pathname === '/oab' && sheet === t.sheet;
@@ -150,6 +159,7 @@ export default function Shell() {
           onSignOut={signOut}
           onNav={(to) => nav(to)}
           activePath={loc.pathname}
+          role={role}
         />
         {body}
       </div>

@@ -1,0 +1,248 @@
+// JSS Master — the four-tab controlled master (V6 §3): Specifications, Route, BOM and
+// Machine Data Sheet, each approved on its own; Gate 1 (Specifications + Route) opens
+// new sales orders, Gate 2 (BOM + Machine Data Sheet) opens production release.
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
+import { useAuth } from '../../auth.jsx';
+import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
+import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+
+const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
+const APPROVE_PERM = { SPEC: 'JSS_APPROVE_SPEC', ROUTE: 'JSS_APPROVE_ROUTE', BOM: 'JSS_APPROVE_BOM', MDS: 'JSS_APPROVE_MDS' };
+const HIDE_SPEC = new Set(['spec', 'specSheet', 'fromSku', 'fromCsa']);
+
+export default function JssMaster() {
+  const { role } = useAuth();
+  const reg = useLoad(() => v6.jssRegister(), []);
+  const me = useLoad(() => v6.me(), []);
+  const [q, setQ] = useState('');
+  const [spec, setSpec] = useState('');
+  const list = useMemo(() => (reg.data || []).filter((r) => !q || `${r.spec} ${r.customer} ${r.jobName}`.toLowerCase().includes(q.toLowerCase())), [reg.data, q]);
+  useEffect(() => { if (!spec && list.length) setSpec(list[0].spec); }, [list, spec]);
+  const perms = (me.data && me.data.permissions) || [];
+  const editPath = role === 'qc' ? '/qc' : role === 'jss' || role === 'superadmin' ? '/jss' : null;
+
+  return (
+    <V2Page crumb="BLOOMFLEX / JSS MASTER" title="JSS · controlled master"
+      subtitle="Specifications → Route → BOM → Machine Data Sheet. Each tab is approved on its own; approvals open sales orders and production release.">
+      <div className="v6-grid12">
+        <V2Panel title="Job specification register" sub={reg.data ? `${reg.data.length} JSS` : ''}>
+          <div style={{ padding: 10 }}>
+            <input className="v6-cell" placeholder="Search JSS, customer, job" aria-label="Search JSS" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
+            <Loading state={reg}>
+              <div style={{ maxHeight: '70vh', overflow: 'auto' }}>
+                {list.slice(0, 300).map((r) => (
+                  <button key={r.spec} className={'v6-pick' + (r.spec === spec ? ' active' : '')} onClick={() => setSpec(r.spec)}>
+                    <b>{r.spec} · {r.customer || '—'}</b>
+                    <small>{r.jobName || ''}</small>
+                    <small>{r.activeVersion ? `v${r.activeVersion} active` : 'not yet approved'}{r.latestVersion && r.latestVersion !== r.activeVersion ? ` · v${r.latestVersion} pending` : ''}</small>
+                  </button>
+                ))}
+                {!list.length && <div className="v6-empty">No JSS found.</div>}
+              </div>
+            </Loading>
+          </div>
+        </V2Panel>
+        <div>{spec ? <JssDetail key={spec} spec={spec} perms={perms} editPath={editPath} onChanged={reg.reload} /> : <div className="v6-empty">Pick a JSS.</div>}</div>
+      </div>
+    </V2Page>
+  );
+}
+
+function JssDetail({ spec, perms, editPath, onChanged }) {
+  const st = useLoad(() => v6.jss(spec), [spec]);
+  const [tab, setTab] = useState('SPEC');
+  const act = useAction();
+  const [dlg, setDlg] = useState(null);
+  const [remarks, setRemarks] = useState('');
+  const d = st.data;
+  const latest = d && d.versions && d.versions[d.versions.length - 1];
+  const tabRow = (t) => (latest ? latest.tabs.find((x) => x.tab === t) : null) || { status: 'PENDING' };
+  const can = (p) => perms.includes(p);
+
+  async function decide() {
+    const r = await act.run(() => v6.jssDecide(spec, dlg.tab, dlg.action, remarks), `${TAB_LABEL[dlg.tab]}: ${dlg.action === 'approve' ? 'approved' : dlg.action === 'reject' ? 'rejected' : 'submitted for approval'}.`);
+    if (r) { setDlg(null); setRemarks(''); st.reload(); onChanged(); }
+  }
+
+  return (
+    <Loading state={st}>
+      {d && (<>
+        <V2Panel>
+          <div style={{ padding: 14 }}>
+            <div className="v6-between">
+              <div>
+                <h2 style={{ margin: 0 }}>{spec} · {(d.jss && d.jss.jobName) || ''}</h2>
+                <div className="v6-muted">{(d.jss && d.jss.customer) || ''} · {d.activeVersion ? `v${d.activeVersion} active` : 'no approved version yet'}
+                  {d.latestVersion && d.latestVersion !== d.activeVersion ? ` · v${d.latestVersion} awaiting approval` : ''}</div>
+              </div>
+              {editPath && <Link className="btn btn-s" to={editPath}>✎ Edit in JSS editor</Link>}
+            </div>
+            <div className="v6-tabs" role="tablist" style={{ marginTop: 12 }}>
+              {TABS.map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} className={'v6-tab' + (tab === t ? ' active' : '')} onClick={() => setTab(t)}>
+                  <span>{TAB_LABEL[t]}</span><Status value={tabRow(t).status} />
+                </button>
+              ))}
+            </div>
+            <div className="v6-gates">
+              <div className={'v6-gate' + (d.gate1.open ? '' : ' no')}><b>Gate 1 · Specifications + Route</b>{d.gate1.open ? 'Approved — sales orders permitted' : d.gate1.reason}</div>
+              <div className={'v6-gate' + (d.gate2.open ? '' : ' no')}><b>Gate 2 · BOM + Machine Data Sheet</b>{d.gate2.open ? 'Approved — Ready to Produce permitted' : d.gate2.reason}</div>
+            </div>
+          </div>
+        </V2Panel>
+        <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+        <V2Panel title={TAB_LABEL[tab]} sub={latest ? `Version ${latest.versionNo} · ${latest.status.toLowerCase()}` : ''}
+          right={<div className="v6-row">
+            {can('JSS_PREPARE') && ['PENDING', 'REJECTED'].includes(tabRow(tab).status) && <button className="btn btn-s" onClick={() => setDlg({ tab, action: 'submit' })}>Submit for approval</button>}
+            {can(APPROVE_PERM[tab]) && tabRow(tab).status !== 'APPROVED' && <>
+              <button className="btn btn-r" onClick={() => setDlg({ tab, action: 'reject' })}>Reject</button>
+              <button className="btn btn-g" onClick={() => setDlg({ tab, action: 'approve' })}>✓ Approve this tab</button>
+            </>}
+          </div>}>
+          <div style={{ padding: 14 }}>
+            <ApprovalLine row={tabRow(tab)} />
+            {tab === 'SPEC' && <SpecTab spec={d.working.SPEC} />}
+            {tab === 'ROUTE' && <RouteTab route={d.working.ROUTE} />}
+            {tab === 'BOM' && <BomTab bom={d.working.BOM} />}
+            {tab === 'MDS' && <MdsTab spec={spec} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
+          </div>
+        </V2Panel>
+        <V2Panel title="Revision history" sub="Approvals, revisions and superseded versions">
+          <Table rows={d.history} empty="No history yet." cols={[
+            { label: 'When', render: (r) => String(r.ts || '').replace('T', ' ').slice(0, 16) },
+            { label: 'Version / tab', key: 'entity_id' }, { label: 'Action', key: 'action' }, { label: 'By', key: 'actor' },
+            { label: 'From → to', render: (r) => r.from_state || r.to_state ? `${r.from_state || '—'} → ${r.to_state || '—'}` : '' },
+            { label: 'Remarks', render: (r) => { try { const x = JSON.parse(r.details || 'null'); return x ? (x.remarks || x.note || '') : ''; } catch { return ''; } } }]} />
+        </V2Panel>
+        <Confirm open={!!dlg} busy={act.busy} danger={dlg && dlg.action === 'reject'}
+          title={dlg ? `${dlg.action === 'approve' ? 'Approve' : dlg.action === 'reject' ? 'Reject' : 'Submit'} ${TAB_LABEL[dlg.tab]} of ${spec}` : ''}
+          confirmLabel={dlg ? (dlg.action === 'approve' ? 'Approve' : dlg.action === 'reject' ? 'Reject' : 'Submit') : ''}
+          disabled={dlg && dlg.action === 'reject' && !remarks.trim()}
+          onConfirm={decide} onClose={() => { setDlg(null); setRemarks(''); }}>
+          {dlg && dlg.action === 'approve' && <p className="v6-muted">The content shown is frozen into version {latest && latest.versionNo}. Later edits open a new version that needs approval again.</p>}
+          <Field label={dlg && dlg.action === 'reject' ? 'Reason (required)' : 'Remarks'}>
+            <textarea rows={3} value={remarks} onChange={(e) => setRemarks(e.target.value)} aria-label="Remarks" />
+          </Field>
+        </Confirm>
+      </>)}
+    </Loading>
+  );
+}
+
+function ApprovalLine({ row }) {
+  return (
+    <div className="v6-muted" style={{ marginBottom: 10 }}>
+      <Status value={row.status} />
+      {row.preparedBy && <> · submitted by <b>{row.preparedBy}</b></>}
+      {row.decidedBy && <> · {row.status === 'REJECTED' ? 'rejected' : 'approved'} by <b>{row.decidedBy}</b>{row.decidedRole ? ` (${row.decidedRole})` : ''} {String(row.decidedAt || '').replace('T', ' ').slice(0, 16)}</>}
+      {row.remarks && <> · “{row.remarks}”</>}
+    </div>
+  );
+}
+
+function SpecTab({ spec }) {
+  const entries = Object.entries(spec || {}).filter(([k, v]) => !HIDE_SPEC.has(k) && v !== '' && v !== null && typeof v !== 'object');
+  if (!entries.length) return <div className="v6-empty">No specification recorded.</div>;
+  return (
+    <div className="v6-form">
+      {entries.map(([k, v]) => <div key={k} className="v6-kv" style={{ display: 'block' }}><span>{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</span><div><b>{String(v)}</b></div></div>)}
+    </div>
+  );
+}
+
+function RouteTab({ route }) {
+  if (!route || !route.routeId) return <V2Note>No route is selected for this JSS. QC selects it in the JSS editor (Route and BOM).</V2Note>;
+  const deps = Object.fromEntries((route.dependencies || []).map((d) => [d.seq, d.dependsOn]));
+  const name = (seq) => (route.stages.find((s) => s.seq === seq) || {}).departmentName || seq;
+  return (<>
+    <div className="v6-steps" style={{ marginBottom: 10 }}>
+      <b>{route.routeName}</b>
+      {route.stages.map((s) => <span key={s.seq} className="step">{s.seq}. {s.departmentName} <small className="v6-muted">{s.operationKey}</small></span>)}
+    </div>
+    <Table rows={route.stages} cols={[
+      { label: 'Seq', key: 'seq' }, { label: 'Operation key', key: 'operationKey' }, { label: 'Operation', key: 'departmentName' },
+      { label: 'Depends on', render: (s) => (deps[s.seq] || []).map(name).join(' + ') || 'None (first operation)' },
+      { label: 'Eligible machines', render: (s) => route.machines.filter((m) => m.departmentId === s.departmentId && (m.stageSeq == null || m.stageSeq === s.seq) && m.eligible)
+        .map((m) => `${m.machineCode}${m.speed ? ` (${m.speed} ${m.speedUom || ''})` : ''}`).join(', ') || '—' }]} />
+    {route.jobSetupMin != null && <p className="v6-muted">Job setup time: {route.jobSetupMin} min</p>}
+  </>);
+}
+
+function BomTab({ bom }) {
+  return (<>
+    <p className="v6-muted">Quantities per {num(bom && bom.baseQty)} {(bom && bom.baseUom) || 'units'} of output, by route operation.</p>
+    <Table rows={(bom && bom.lines) || []} empty="No BOM lines. QC maintains them in the JSS editor (Route and BOM)." cols={[
+      { label: 'Operation', render: (l) => `${l.stageSeq ?? ''} ${l.departmentName}` }, { label: 'Item', key: 'itemCode' }, { label: 'Material', key: 'itemName' },
+      { label: 'Qty per base', key: 'qtyPerBase' }, { label: 'UOM', key: 'uom' },
+      { label: 'Approved conversion', render: (l) => l.conversionFactor ? `${l.conversionFactor} ${l.conversionUom || ''}` : '—' },
+      { label: 'Output to operation', render: (l) => l.outputToStageSeq ?? '—' }]} />
+  </>);
+}
+
+/** Tab 4: machine-specific targets, laid out by the machine's own template. */
+function MdsTab({ spec, canEdit, onSaved }) {
+  const st = useLoad(() => v6.jssMds(spec), [spec]);
+  const [sel, setSel] = useState(null);
+  const ops = (st.data && st.data.operations) || [];
+  const pairs = ops.flatMap((o) => o.machines.map((m) => ({ op: o, m })));
+  const cur = sel && pairs.find((p) => p.op.seq === sel.seq && p.m.machineId === sel.machineId) || pairs[0];
+  return (
+    <Loading state={st}>
+      {!pairs.length ? <V2Note>The route has no eligible machines yet — approve the route with its machines first.</V2Note> : (<>
+        <div className="v6-row" style={{ marginBottom: 10 }}>
+          <Field label="Operation · machine">
+            <select aria-label="Operation and machine" value={cur ? `${cur.op.seq}|${cur.m.machineId}` : ''}
+              onChange={(e) => { const [s, m] = e.target.value.split('|'); setSel({ seq: Number(s), machineId: Number(m) }); }}>
+              {pairs.map((p) => <option key={`${p.op.seq}|${p.m.machineId}`} value={`${p.op.seq}|${p.m.machineId}`}>
+                {p.op.seq}. {p.op.departmentName} · {p.m.machineCode} {p.m.values ? '✓' : ''}</option>)}
+            </select>
+          </Field>
+        </div>
+        {cur && <MdsEditor key={`${cur.op.seq}|${cur.m.machineId}`} spec={spec} op={cur.op} m={cur.m} canEdit={canEdit} onSaved={() => { st.reload(); onSaved(); }} />}
+      </>)}
+    </Loading>
+  );
+}
+
+function MdsEditor({ spec, op, m, canEdit, onSaved }) {
+  const t = m.template;
+  const [vals, setVals] = useState(m.values || {});
+  const act = useAction();
+  if (!t) return <V2Note>No machine document template matches {op.operationKey} on {m.machineCode}. The Super Admin sets one up under Routes &amp; Operations → Templates.</V2Note>;
+  const schema = t.fieldSchema || {};
+  const set = (k, v) => setVals((x) => ({ ...x, [k]: v }));
+  const st = schema.stations;
+  return (<>
+    <div className="v6-between" style={{ marginBottom: 8 }}>
+      <div className="v6-muted">Template <b>{t.templateCode}</b> r{t.revision} · {t.name} · <Status value={t.approvalStatus} /></div>
+      {canEdit && <button className="btn btn-g" disabled={act.busy} onClick={async () => { const r = await act.run(() => v6.saveMds(spec, op.seq, m.machineId, vals), 'Machine setup saved. Tab 4 needs approval for this version.'); if (r) onSaved(); }}>Save machine setup</button>}
+    </div>
+    <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+    {(schema.sections || []).map((s) => (
+      <div key={s.key} style={{ marginBottom: 12 }}>
+        <h3 style={{ fontSize: 13, margin: '6px 0' }}>{s.title}</h3>
+        <div className="v6-form">
+          {s.fields.map((f) => (
+            <Field key={f.key} label={`${f.label}${f.unit ? ` (${f.unit})` : ''}`}>
+              <input aria-label={f.label} value={vals[`${s.key}.${f.key}`] || ''} readOnly={!canEdit} onChange={(e) => set(`${s.key}.${f.key}`, e.target.value)} />
+            </Field>
+          ))}
+        </div>
+      </div>
+    ))}
+    {st && st.count > 0 && (
+      <div className="v6-wrap">
+        <h3 style={{ fontSize: 13, margin: '6px 0' }}>Print stations · {st.count}</h3>
+        <table className="v6-table">
+          <thead><tr><th>Parameter</th>{Array.from({ length: st.count }, (_, i) => <th key={i}>Station {i + 1}<div className="v6-muted">{(st.kinds || [])[i]}</div></th>)}</tr></thead>
+          <tbody>{(st.params || []).map((p) => (
+            <tr key={p.key}><td><b>{p.label}</b></td>{Array.from({ length: st.count }, (_, i) => (
+              <td key={i}><input className="v6-cell" aria-label={`${p.label} station ${i + 1}`} value={vals[`station.${i + 1}.${p.key}`] || ''} readOnly={!canEdit}
+                onChange={(e) => set(`station.${i + 1}.${p.key}`, e.target.value)} /></td>))}</tr>))}</tbody>
+        </table>
+      </div>
+    )}
+  </>);
+}
