@@ -106,7 +106,7 @@ export const STATUS_LABEL = {
 
 export function tone(status) {
   const s = String(status || '').toUpperCase();
-  if (['APPROVED', 'ACTIVE', 'COMPLETED', 'QC_CLEARED', 'RECONFIRMED', 'FULL', 'FULLY_INVOICED', 'FULLY_DISPATCHED'].includes(s)) return 'green';
+  if (['APPROVED', 'ACTIVE', 'COMPLETED', 'QC_CLEARED', 'CLEARED', 'RECONFIRMED', 'FULL', 'FULLY_INVOICED', 'FULLY_DISPATCHED'].includes(s)) return 'green';
   if (['REJECTED', 'CANCELLED'].includes(s)) return 'red';
   if (['PENDING', 'SUBMITTED', 'DRAFT', 'QC_HOLD', 'PAUSED', 'CHANGED', 'PARTIAL', 'PARTIALLY_DISPATCHED'].includes(s)) return 'amber';
   if (['RUNNING', 'RELEASED', 'MATERIAL_ISSUED', 'OPEN'].includes(s)) return 'blue';
