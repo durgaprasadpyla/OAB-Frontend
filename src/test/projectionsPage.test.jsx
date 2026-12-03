@@ -154,11 +154,14 @@ describe('Projections — entering one', () => {
     expect([...m.options].map((o) => o.value)).toEqual(['', 'Asha', 'Ravi']);
   });
 
+  // a month that is always in the future, so the page accepts it whatever today's date is
+  const next = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+  const NEXT_MONTH = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
   it('saves a customer projection against the month', async () => {
     mountWith({ entries: [] });
     await page();
     set('JSS number', 'A1');
-    set('Month', '2026-11');
+    set('Month', NEXT_MONTH);
     set('Quantity', '1500');
     set('Marketing person', 'Ravi');
     fireEvent.click(screen.getByText('＋ Add projection'));
@@ -166,7 +169,7 @@ describe('Projections — entering one', () => {
     await waitFor(() => expect(saved).toHaveLength(1));
     const e = saved[0].next.entries[0];
     expect(saved[0].key).toBe('projections');
-    expect(e).toMatchObject({ source: 'customer', spec: 'A1', customer: 'Amazon', jobName: 'Pouch A', month: '2026-11', qty: 1500, marketer: 'Ravi' });
+    expect(e).toMatchObject({ source: 'customer', spec: 'A1', customer: 'Amazon', jobName: 'Pouch A', month: NEXT_MONTH, qty: 1500, marketer: 'Ravi' });
     expect(e.createdBy).toBe('boss');
   });
 
