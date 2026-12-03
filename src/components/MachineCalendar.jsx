@@ -95,7 +95,7 @@ export default function MachineCalendar() {
     setEdit((e) => ({ ...e, saving: true, error: '' }));
     try {
       let r;
-      if (kind === 'day') r = await machineCalendarApi.saveDay(machine.id, day.date, rows);
+      if (kind === 'day') r = await machineCalendarApi.saveDay(machine.id, day.date, rows, edit.reason, edit.note);
       else if (kind === 'weekly') r = await machineCalendarApi.saveWeekly(machine.id, dowOf(day.date), rows);
       else r = await machineCalendarApi.resetDay(machine.id, day.date);
       setWarnings((r && r.warnings) || []);
@@ -178,6 +178,7 @@ export default function MachineCalendar() {
                             </b>
                             <small>{off ? 'No operating window' : String(day.text || '').split(' · ').map((w, i) => (
                               <span key={i} style={{ display: 'block', whiteSpace: 'nowrap' }}>{i > 0 && <span style={{ display: 'none' }}> · </span>}{w}</span>))}</small>
+                            {day.reason && <small style={{ display: 'block', color: '#b45309', fontWeight: 600 }}>{String(day.reason).replace('_', ' ').toLowerCase()}</small>}
                           </div>
                         </td>
                       );
@@ -224,6 +225,14 @@ export default function MachineCalendar() {
               </div>
             ))}
             <button className="btn btn-s" onClick={addRow}>＋ Add window</button>
+            <div className="fbar" style={{ marginTop: 10 }}>
+              <label className="pg-sub" htmlFor="cal-reason">Reason for this date</label>
+              <select id="cal-reason" aria-label="Reason for this date" value={edit.reason || ''} onChange={(e) => setEdit((x) => ({ ...x, reason: e.target.value }))}>
+                <option value="">—</option><option value="MAINTENANCE">Maintenance</option><option value="BREAKDOWN">Breakdown</option>
+                <option value="HOLIDAY">Holiday</option><option value="EXTRA_SHIFT">Extra shift</option><option value="OTHER">Other</option>
+              </select>
+              <input aria-label="Reason note" placeholder="Note (optional)" value={edit.note || ''} onChange={(e) => setEdit((x) => ({ ...x, note: e.target.value }))} />
+            </div>
             {edit.error && <div className="al al-r" role="alert" style={{ marginTop: 10, whiteSpace: 'pre-wrap' }}>{edit.error}</div>}
           </div>
         )}

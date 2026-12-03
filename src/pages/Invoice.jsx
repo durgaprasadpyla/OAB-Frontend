@@ -10,6 +10,7 @@ import { getCustByLoc, getCustLocations } from '../lib/master.js';
 import { TRANSPORT_PARTIES, customerTransport, isBloomflex } from '../lib/transport.js';
 import { today, fmtDate, rupees, dash } from '../lib/format.js';
 import { nextInvNo } from '../lib/seq.js';
+import { useSearchParams } from 'react-router-dom';
 import InvoiceDoc from '../components/InvoiceDoc.jsx';
 import PackingListModal, { buildAutoPackingList } from '../components/PackingListModal.jsx';
 import ProformaModal from '../components/ProformaModal.jsx';
@@ -68,6 +69,16 @@ export default function Invoice() {
   const activeRows = useMemo(() => ['SF', 'OT'].flatMap((k) => (mods.oab?.OAB?.[k] || [])).filter((r) => !r.closed), [mods.oab]);
   const pos = useMemo(() => [...new Set(activeRows.map((r) => r.poNum).filter(Boolean))].sort(), [activeRows]);
   const poRows = useMemo(() => (h.po ? activeRows.filter((r) => r.poNum === h.po) : []), [activeRows, h.po]);
+
+  // V6: opened from Operations → Invoicing for one sales order — pick its PO straight away
+  const [params] = useSearchParams();
+  const wantSo = params.get('so');
+  useEffect(() => {
+    if (!wantSo || h.po) return;
+    const row = activeRows.find((r) => r.so === wantSo);
+    if (row && row.poNum) onSelectPO(row.poNum);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantSo, activeRows]);
 
   function onSelectPO(po) {
     const rows = activeRows.filter((r) => r.poNum === po);
@@ -187,7 +198,8 @@ export default function Invoice() {
         so: p.so, spec: p.spec, jobName: p.jobName, qty: p.qty, rate: p.rate,
         fgToUse: p.fgToUse, dispatchForm: p.dispatchForm,
       }));
-      const resp = await ordersApi.createInvoice({ header, lines: lineItems, packingList: [] });
+      if (!pendInv.idemKey) pendInv.idemKey = 'inv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+      const resp = await ordersApi.createInvoice({ header, lines: lineItems, packingList: [] }, pendInv.idemKey);
       await reloadModule('oab');       // refresh SO balances (invDisp/fg) on the picker
       await refetchRegister();          // pull the new invoice into the register
       const newNo = (resp && resp.no) || h.ivNo.trim();

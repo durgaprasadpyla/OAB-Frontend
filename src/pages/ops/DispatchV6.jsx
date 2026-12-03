@@ -33,7 +33,7 @@ export default function DispatchV6() {
       <V2Panel title="Dispatch register">
         <Loading state={list}>
           <Table rows={list.data} rowKey={(d) => d.id} empty="No dispatches yet." cols={[{ label: 'Dispatch', render: (d) => <b>{d.dispatchNo}</b> }, { label: 'SO', key: 'so' },
-            { label: 'Date', render: (d) => String(d.dispatchDate || '').slice(0, 10) }, { label: 'Qty', render: (d) => num(d.qty) }, { label: 'Vehicle', key: 'vehicle' },
+            { label: 'Date', render: (d) => String(d.dispatchDate || '').slice(0, 10) }, { label: 'Qty', render: (d) => num(d.qty) }, { label: 'Invoiced', render: (d) => num(d.invoicedQty) }, { label: 'Vehicle', key: 'vehicle' },
             { label: 'Reference', key: 'reference' }, { label: 'Packing', key: 'packing' }, { label: 'Status', render: (d) => <Status value={d.status} /> }, { label: 'By', key: 'actor' }]} />
         </Loading>
       </V2Panel>

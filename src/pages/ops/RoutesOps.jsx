@@ -63,6 +63,7 @@ function RoutesTab({ admin }) {
             { label: 'Seq', key: 'seq' },
             { label: 'Operation key', render: (s) => admin && !locked ? <OpKey routeId={r.id} s={s} onSaved={st.reload} /> : s.operationKey },
             { label: 'Operation', key: 'departmentName' },
+            { label: 'Handoff after prerequisites (min)', render: (s) => admin && !locked ? <Handoff routeId={r.id} s={s} onSaved={st.reload} /> : (s.handoffMin || '—') },
             { label: 'Must wait for', render: (s) => (
               <div className="v6-row">{r.stages.filter((o) => o.seq !== s.seq).map((o) => (
                 <label key={o.seq} className="v6-muted"><input type="checkbox" disabled={!admin || locked || sel !== r.id}
@@ -70,6 +71,19 @@ function RoutesTab({ admin }) {
                   onChange={(e) => setDeps((d) => ({ ...d, [s.seq]: e.target.checked ? [...(d[s.seq] || []), o.seq] : (d[s.seq] || []).filter((x) => x !== o.seq) }))} /> {o.departmentName}</label>))}</div>) }]} />
         </div>
       </V2Panel>}
+    </div>
+  );
+}
+
+/** QC hold / transfer time this operation waits after its prerequisites finish. */
+function Handoff({ routeId, s, onSaved }) {
+  const [v, setV] = useState(String(s.handoffMin || ''));
+  const act = useAction();
+  return (
+    <div className="v6-row">
+      <input className="v6-cell" style={{ width: 70 }} type="number" min="0" aria-label={`Handoff minutes ${s.seq}`} value={v} onChange={(e) => setV(e.target.value)} />
+      {v !== String(s.handoffMin || '') && <button className="btn btn-s" disabled={act.busy} onClick={async () => { const r = await act.run(() => v6.setHandoff(routeId, s.seq, v === '' ? null : Number(v))); if (r) onSaved(); }}>Save</button>}
+      {act.msg && act.msg.err && <span className="v6-muted" role="alert">{act.msg.text}</span>}
     </div>
   );
 }

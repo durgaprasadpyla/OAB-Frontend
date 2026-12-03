@@ -40,20 +40,28 @@ function OrderReadiness({ so, onChanged }) {
   const nav = useNavigate();
   const { can } = usePerms();
   const st = useLoad(() => v6.order(so), [so]);
+  const mat = useLoad(() => v6.orderMaterial(so), [so]);
   const act = useAction();
   const [ready, setReady] = useState('');
+  const [reason, setReason] = useState('');
   const [bomDlg, setBomDlg] = useState(false);
   const [plan, setPlan] = useState(false);
+  const [alloc, setAlloc] = useState(null);
   const o = st.data;
-  useEffect(() => { if (o) setReady(String(o.materialReadyQty ?? 0)); }, [o]);
+  useEffect(() => { if (o) { setReady(String(o.materialReadyQty ?? 0)); setReason(o.readyExceptionReason || ''); } }, [o]);
+  const covered = o ? Number(o.materialCoveredQty || 0) : 0;
+  const over = o && Number(ready) > covered;
+  const reload = () => { st.reload(); mat.reload(); onChanged(); };
 
   return (
     <Loading state={st}>
       {o && (<>
         <V2Metrics items={[
           { label: 'Order quantity', value: num(o.orderQty) },
-          { label: 'Material-ready', value: num(o.materialReadyQty), detail: Number(o.materialReadyQty) < Number(o.orderQty) ? 'partial' : 'full' },
-          { label: 'Already scheduled', value: num(o.scheduledQty) },
+          { label: 'Covered by allocated material', value: num(o.materialCoveredQty), detail: 'rolls allocated + issued to this order' },
+          { label: 'Verified material-ready', value: num(o.materialReadyQty), tone: o.readyException ? 'warn' : '',
+            detail: o.readyException ? 'authorised exception' : Number(o.materialReadyQty) < Number(o.orderQty) ? 'partial' : 'full' },
+          { label: 'Committed to runs', value: num(o.materialCommittedQty), detail: `FG delivered ${num(o.deliveredQty)}` },
           { label: 'Available to plan', value: num(o.availableToPlan), tone: 'blue' },
           { label: 'Material not ready', value: num(o.materialUnreadyQty), tone: Number(o.materialUnreadyQty) > 0 ? 'warn' : '' },
         ]} />
@@ -62,21 +70,38 @@ function OrderReadiness({ so, onChanged }) {
           right={can('RUN_PLAN') ? <button className="btn btn-g" disabled={!o.gate2.open || Number(o.availableToPlan) <= 0} onClick={() => setPlan(true)}>Plan quantity →</button> : null}>
           <div style={{ padding: 14 }}>
             {!o.gate2.open && <V2Note>{o.gate2.reason}</V2Note>}
+            {o.readyException && <V2Note>Material-ready is an authorised exception above the allocated material: “{o.readyExceptionReason}” — {o.readyExceptionBy}, {String(o.readyExceptionAt || '').replace('T', ' ').slice(0, 16)}.</V2Note>}
             <div className="v6-between" style={{ marginBottom: 12 }}>
               <div><b>Manual BOM check</b><div className="v6-muted">{o.bomApproved ? 'Reviewed and approved for this order.' : 'No BOM review recorded for this order.'}</div></div>
               {!o.bomApproved && <button className="btn btn-s" onClick={() => setBomDlg(true)}>Review & approve BOM</button>}
             </div>
             <div className="v6-between">
-              <div style={{ maxWidth: 520 }}>
+              <div style={{ maxWidth: 560 }}>
                 <b>Verified material-ready quantity</b>
-                <div className="v6-muted">Physical rolls are allocated to the order on the Material Readiness (PLAN) screen; allocated material covers {o.materialEligibleQty != null ? num(o.materialEligibleQty) : '—'} units ({o.materialStatus || '—'}).</div>
+                <div className="v6-muted">Allocated material covers <b>{num(covered)}</b> units. Variance: <b>{num(Number(ready || 0) - covered)}</b>.</div>
+                {over && <div className="al al-y" role="alert" style={{ marginTop: 6 }}>
+                  {can('READY_OVERRIDE') ? 'This is above the allocated material — record the reason for the authorised exception.' : 'This is above the allocated material. Allocate rolls first.'}</div>}
               </div>
               <div className="v6-row">
                 <input className="v6-cell" style={{ width: 120 }} type="number" min="0" step="1" aria-label="Material-ready quantity" value={ready} onChange={(e) => setReady(e.target.value)} />
-                <button className="btn btn-b" disabled={act.busy || ready === ''} onClick={async () => { const r = await act.run(() => v6.setReady(so, Number(ready)), 'Material-ready quantity saved.'); if (r) { st.reload(); onChanged(); } }}>Save</button>
+                {over && can('READY_OVERRIDE') && <input className="v6-cell" style={{ width: 240 }} aria-label="Exception reason" placeholder="Reason for the exception" value={reason} onChange={(e) => setReason(e.target.value)} />}
+                <button className="btn btn-b" disabled={act.busy || ready === '' || (over && (!can('READY_OVERRIDE') || !reason.trim()))}
+                  onClick={async () => { const r = await act.run(() => v6.setReady(so, Number(ready), over ? reason : undefined), 'Material-ready quantity saved.'); if (r) reload(); }}>Save</button>
               </div>
             </div>
           </div>
+        </V2Panel>
+        <V2Panel title="BOM requirement and allocated rolls" sub="Required for the full order, rolls held for it, issued net of returns, and the order units this covers">
+          <Loading state={mat}>
+            <Table rows={mat.data} rowKey={(l) => l.itemId} empty="No BOM lines on the order's JSS version." cols={[
+              { label: 'Operation', key: 'operation' }, { label: 'Item', render: (l) => <><b>{l.itemCode}</b><div className="v6-muted">{l.itemName}</div></> },
+              { label: 'Required (order)', render: (l) => `${num(l.requiredForOrder, 3)} ${l.uom || ''}` },
+              { label: 'Allocated rolls', render: (l) => (l.rolls || []).map((r) => `${r.rollId} (${num(r.qty, 2)})`).join(', ') || '—' },
+              { label: 'Allocated', render: (l) => num(l.allocated, 3) }, { label: 'Issued (net)', render: (l) => num(l.issuedNet, 3) },
+              { label: 'Units covered', render: (l) => <b>{num(l.unitsCovered)}</b> },
+              { label: '', render: (l) => can('RUN_PLAN') && (l.freeRolls || []).some((r) => Number(r.free) > 0)
+                ? <button className="btn btn-s" onClick={() => setAlloc(l)}>Allocate roll</button> : null }]} />
+          </Loading>
         </V2Panel>
         <V2Panel title="Production runs of this order">
           <Table rows={o.runs} rowKey={(r) => r.id} onRow={() => nav('/ops/planner')} empty="No runs planned yet."
@@ -84,10 +109,23 @@ function OrderReadiness({ so, onChanged }) {
         </V2Panel>
         <Confirm open={bomDlg} title={`Approve the BOM of ${so}`} busy={act.busy} confirmLabel="Approve BOM"
           onClose={() => setBomDlg(false)}
-          onConfirm={async () => { const r = await act.run(() => v6.approveBom(so, 'Reviewed in Operations'), 'BOM review recorded.'); if (r) { setBomDlg(false); st.reload(); onChanged(); } }}>
+          onConfirm={async () => { const r = await act.run(() => v6.approveBom(so, 'Reviewed in Operations'), 'BOM review recorded.'); if (r) { setBomDlg(false); reload(); } }}>
           <p>Confirm that the BOM and route of {so} (JSS {o.spec} v{o.jssVersion}) have been checked against the order.</p>
         </Confirm>
-        {plan && <PlanDialog order={o} onClose={() => setPlan(false)} onDone={() => { setPlan(false); st.reload(); onChanged(); nav('/ops/planner'); }} />}
+        <Confirm open={!!alloc} title={alloc ? `Allocate ${alloc.itemCode} to ${so}` : ''} busy={act.busy} confirmLabel="Allocate" onClose={() => setAlloc(null)}
+          disabled={!alloc || !alloc.pick}
+          onConfirm={async () => {
+            const roll = alloc.freeRolls.find((r) => String(r.unitId) === String(alloc.pick));
+            const r = await act.run(() => v6.allocate(so, roll.unitId, Number(roll.free)), `${roll.rollId} allocated to ${so}.`);
+            if (r) { setAlloc(null); reload(); }
+          }}>
+          {alloc && <Field label="Physical roll (whole free quantity is held for this order)">
+            <select aria-label="Roll to allocate" value={alloc.pick || ''} onChange={(e) => setAlloc({ ...alloc, pick: e.target.value })}>
+              <option value="">Pick a roll…</option>
+              {alloc.freeRolls.filter((r) => Number(r.free) > 0).map((r) => <option key={r.unitId} value={r.unitId}>{r.rollId} · {num(r.free, 2)} {r.uom} free · {r.location || ''}</option>)}
+            </select></Field>}
+        </Confirm>
+        {plan && <PlanDialog order={o} onClose={() => setPlan(false)} onDone={() => { setPlan(false); reload(); nav('/ops/planner'); }} />}
       </>)}
     </Loading>
   );

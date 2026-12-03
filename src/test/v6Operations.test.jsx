@@ -29,7 +29,7 @@ const JSS = {
   history: [],
 };
 const ORDER = { so: '26/1', spec: 'A1339', customer: 'Amazon', jobName: 'Poly Bag', jssVersion: 1, orderQty: 10000, materialReadyQty: 6000, scheduledQty: 0,
-  availableToPlan: 6000, materialUnreadyQty: 4000, bomApproved: true, gate2: { open: true, reason: '' }, runs: [], dispatched: 0, invoiced: 0, unitPrice: 2.8, due: '2026-12-20' };
+  availableToPlan: 6000, materialUnreadyQty: 4000, materialCoveredQty: 6000, materialCommittedQty: 0, deliveredQty: 0, demandOpenQty: 10000, bomApproved: true, gate2: { open: true, reason: '' }, runs: [], dispatched: 0, invoiced: 0, unitPrice: 2.8, due: '2026-12-20' };
 const PO = { id: 5, poNo: 'OPO-000001-01', runId: 1, runNo: 'RUN-000001', so: '26/1', spec: 'A1339', jssVersion: 1, operationKey: 'PRINTING', machineCode: 'PR1', machineName: 'CI Flexo',
   plannedQty: 200, inputCap: 200, planDate: '2026-12-03', shift: 'B', startMin: 840, endMin: 1040, status: 'RELEASED', dependencies: [], dependenciesMet: true,
   materials: [{ itemId: 3, itemCode: 'FILM', itemName: 'BOPP film', requiredQty: 200, uom: 'kg' }], issues: [], consumption: [], events: [], qc: [], output: [], dpr: [],
@@ -52,6 +52,8 @@ function installFetch(over = {}) {
     if (u.startsWith('/api/v6/jss/A1339')) return res(JSS);
     if (u.startsWith('/api/v6/jss')) return res([{ spec: 'A1339', customer: 'Amazon', jobName: 'Poly Bag 1500 g MAP', activeVersion: 1, latestVersion: 1 }]);
     if (u.startsWith('/api/v6/orders')) return res([ORDER]);
+    if (u.startsWith('/api/v6/order/material')) return res([{ itemId: 3, itemCode: 'FILM', itemName: 'BOPP film', uom: 'kg', requiredForOrder: 10000, allocated: 6000, issuedNet: 0, unitsCovered: 6000, rolls: [{ rollId: 'R-1', qty: 6000 }], freeRolls: [] }]);
+    if (u.startsWith('/api/v6/order/reconciliation')) return res({ orderQty: 10000, materialReadyQty: 6000, runs: [] });
     if (u.startsWith('/api/v6/order')) return res(ORDER);
     if (u.startsWith('/api/v6/plans/preview')) return res({ feasible: true, errors: [], operations: [{ stageSeq: 1, department: 'Printing', scheduled: true, machineCode: 'PR1', date: '2026-12-03', shift: 'B', start: '14:00', end: '17:20', minutes: 200 }] });
     if (u.startsWith('/api/v6/runs') && method === 'POST') return res({ id: 1, runNo: 'RUN-000001', operationPos: [] });
@@ -138,6 +140,8 @@ describe('BloomFlex V6 — Operations workspace', () => {
   it('AT-07: readiness shows four separate quantities and plans only the quantity entered', async () => {
     renderAt('/ops/readiness?so=26%2F1');
     expect(await screen.findByText('Material not ready')).toBeTruthy();
+    expect(await screen.findByText('Covered by allocated material')).toBeTruthy();   // CEO G01: coverage shown beside readiness
+    expect(await screen.findByText('BOPP film')).toBeTruthy();
     expect(screen.getAllByText('6,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('4,000').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Plan quantity →' }));

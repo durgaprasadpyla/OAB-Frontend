@@ -72,7 +72,8 @@ export async function allocateNumber(type) {
 // (403 wrong role, 400 validation, 409 conflict) — callers show err.message.
 export const ordersApi = {
   createSalesOrders: (body) => api('/api/sales-orders', { method: 'POST', body }),
-  createInvoice: (body) => api('/api/invoices', { method: 'POST', body }),
+  // V6: a key per Generate — a retried or double-clicked request returns the first invoice instead of billing twice
+  createInvoice: (body, idemKey) => api('/api/invoices', { method: 'POST', body, headers: idemKey ? { 'Idempotency-Key': idemKey } : {} }),
   dispatch: (body) => api('/api/oab-rows/dispatch', { method: 'POST', body }),
   close: (so) => api('/api/oab-rows/close', { method: 'POST', body: { so } }),
   reopen: (so) => api('/api/oab-rows/reopen', { method: 'POST', body: { so } }),

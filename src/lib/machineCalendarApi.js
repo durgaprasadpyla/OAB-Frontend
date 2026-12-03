@@ -11,7 +11,7 @@ export const machineCalendarApi = {
   // → { from, days, dates[], machines:[{ id, code, name, departmentId, departmentName,
   //      weekly:[{dow, windows, off}], days:[{ date, source, windows, hours, capacityMinutes, text }] }] }
   get: (from, days = 7, department) => api('/api/planning/machine-calendar?' + q({ from, days, department })),
-  saveDay: (machineId, date, windows) => api('/api/planning/machine-calendar/day', { method: 'PUT', body: { machineId, date, windows } }),
+  saveDay: (machineId, date, windows, reason, note) => api('/api/planning/machine-calendar/day', { method: 'PUT', body: { machineId, date, windows, reason: reason || undefined, note: note || undefined } }),
   resetDay: (machineId, date) => api('/api/planning/machine-calendar/day?' + q({ machineId, date }), { method: 'DELETE' }),
   saveWeekly: (machineId, dow, windows) => api('/api/planning/machine-calendar/weekly', { method: 'PUT', body: { machineId, dow, windows } }),
 };

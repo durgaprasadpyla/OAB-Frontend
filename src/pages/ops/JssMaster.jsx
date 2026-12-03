@@ -115,7 +115,12 @@ function JssDetail({ spec, perms, editPath, onChanged }) {
             { label: 'When', render: (r) => String(r.ts || '').replace('T', ' ').slice(0, 16) },
             { label: 'Version / tab', key: 'entity_id' }, { label: 'Action', key: 'action' }, { label: 'By', key: 'actor' },
             { label: 'From → to', render: (r) => r.from_state || r.to_state ? `${r.from_state || '—'} → ${r.to_state || '—'}` : '' },
-            { label: 'Remarks', render: (r) => { try { const x = JSON.parse(r.details || 'null'); return x ? (x.remarks || x.note || '') : ''; } catch { return ''; } } }]} />
+            { label: 'Remarks / changes', render: (r) => { try {
+              const x = JSON.parse(r.details || 'null');
+              if (!x) return '';
+              const ch = (x.changes || []).slice(0, 6).map((c) => `${c.field}: ${c.from ?? '—'} → ${c.to ?? '—'}`);
+              return <>{x.remarks || x.note || ''}{ch.length > 0 && <div className="v6-muted">{ch.join(' · ')}{(x.changes || []).length > 6 ? ` · +${x.changes.length - 6} more` : ''}</div>}</>;
+            } catch { return ''; } } }]} />
         </V2Panel>
         <Confirm open={!!dlg} busy={act.busy} danger={dlg && dlg.action === 'reject'}
           title={dlg ? `${dlg.action === 'approve' ? 'Approve' : dlg.action === 'reject' ? 'Reject' : 'Submit'} ${TAB_LABEL[dlg.tab]} of ${spec}` : ''}

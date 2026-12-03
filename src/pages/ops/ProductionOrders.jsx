@@ -69,6 +69,7 @@ function PoDetail({ id, onChanged }) {
   const act = useAction();
   const [cancel, setCancel] = useState(false);
   const [reason, setReason] = useState('');
+  const [move, setMove] = useState(null);
   const [tab, setTab] = useState('overview');
   useEffect(() => { setTab('overview'); }, [id]);
   const p = st.data;
@@ -78,9 +79,12 @@ function PoDetail({ id, onChanged }) {
         <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
         <V2Panel title={`${p.poNo} · ${p.operationKey}`} sub={`Run ${p.runNo} · ${p.customer || ''}`}
           right={can('RUN_RELEASE') && ['DRAFT', 'RELEASED', 'MATERIAL_ISSUED'].includes(p.status)
-            ? <button className="btn btn-s" onClick={() => setCancel(true)}>Cancel production order</button> : null}>
+            ? <div className="v6-row">
+              <button className="btn btn-s" onClick={() => setMove({ machineId: '', date: '', start: '' })}>Reschedule</button>
+              <button className="btn btn-s" onClick={() => setCancel(true)}>Cancel production order</button></div> : null}>
           <div style={{ padding: 14 }}>
             <PoContext p={p} />
+            {p.prerequisiteLate && <div className="al al-y" role="alert">A prerequisite will not be ready by the planned start — this order cannot start before it is QC-cleared. Reschedule it.</div>}
             <div className="v6-steps">
               {FLOW.map((s) => <span key={s} className={'step' + (p.status === s || (s === 'RUNNING' && p.status === 'PAUSED') ? ' on' : '')}>{STATUS_LABEL[s]}</span>)}
             </div>
@@ -92,6 +96,20 @@ function PoDetail({ id, onChanged }) {
           </div>
         </V2Panel>
         {tab === 'overview' ? <PoOverview p={p} /> : <OpDocuments id={id} doc={tab} onChanged={() => { st.reload(); onChanged(); }} />}
+        <Confirm open={!!move} title={`Reschedule ${p.poNo}`} busy={act.busy} confirmLabel="Reschedule" onClose={() => setMove(null)}
+          onConfirm={async () => {
+            const body = move.date && move.start ? { machineId: move.machineId ? Number(move.machineId) : undefined, date: move.date, start: move.start } : {};
+            const r = await act.run(() => v6.reschedule(p.id, body), `${p.poNo} rescheduled; dependent orders that would start too early were moved after it.`);
+            if (r) { setMove(null); st.reload(); onChanged(); }
+          }}>
+          {move && <>
+            <p className="v6-muted">Leave the date empty to take the earliest free window after its prerequisites (plus the operation's handoff time). Dependent orders follow automatically.</p>
+            <div className="v6-form">
+              <Field label="Machine id (optional)"><input aria-label="Machine id" value={move.machineId} onChange={(e) => setMove({ ...move, machineId: e.target.value })} placeholder={String(p.machineId || '')} /></Field>
+              <Field label="Date"><input type="date" aria-label="Reschedule date" value={move.date} onChange={(e) => setMove({ ...move, date: e.target.value })} /></Field>
+              <Field label="Start"><input type="time" aria-label="Reschedule start" value={move.start} onChange={(e) => setMove({ ...move, start: e.target.value })} /></Field>
+            </div></>}
+        </Confirm>
         <Confirm open={cancel} danger title={`Cancel ${p.poNo}`} busy={act.busy} confirmLabel="Cancel production order" disabled={!reason.trim()}
           onClose={() => { setCancel(false); setReason(''); }}
           onConfirm={async () => { const r = await act.run(() => v6.poCommand(p.id, 'cancel', { reason }, idemKey('cancel')), `${p.poNo} cancelled.`); if (r) { setCancel(false); setReason(''); st.reload(); onChanged(); } }}>

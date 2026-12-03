@@ -70,7 +70,7 @@ export function Confirm({ open, title, children, confirmLabel = 'Confirm', dange
 }
 
 export function Table({ cols, rows, empty = 'Nothing to show.', rowKey, onRow, selected }) {
-  if (!rows || rows.length === 0) return <div className="v6-empty">{empty}</div>;
+  if (!Array.isArray(rows) || rows.length === 0) return <div className="v6-empty">{empty}</div>;
   return (
     <div className="v6-wrap">
       <table className="v6-table">

@@ -41,7 +41,7 @@ export default function Execution() {
             { label: 'Planned', render: (p) => num(p.plannedQty) },
             { label: 'Can work', render: (p) => num(p.inputCap) },
             { label: 'Material', render: (p) => <Status value={p.status === 'RELEASED' ? 'PENDING' : 'APPROVED'} /> },
-            { label: 'Dependencies', render: (p) => <Status value={p.dependenciesMet ? 'COMPLETED' : 'PENDING'} /> },
+            { label: 'Dependencies', render: (p) => <>{<Status value={p.dependenciesMet ? 'COMPLETED' : 'PENDING'} />}{p.prerequisiteLate && <div className="v6-muted" style={{ color: '#b45309' }}>prerequisite late — reschedule</div>}</> },
             { label: 'State', render: (p) => <Status value={p.status} /> },
             { label: 'Actions', render: (p) => <div className="v6-row">
               <button className="btn btn-s" onClick={() => nav('/ops/pos?id=' + p.id)}>Documents</button>
