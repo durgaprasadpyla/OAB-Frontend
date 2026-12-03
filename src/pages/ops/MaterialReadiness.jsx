@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, idemKey } from '../../lib/v6.js';
+import { v6, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function MaterialReadiness() {
@@ -38,6 +38,7 @@ export default function MaterialReadiness() {
 
 function OrderReadiness({ so, onChanged }) {
   const nav = useNavigate();
+  const { can } = usePerms();
   const st = useLoad(() => v6.order(so), [so]);
   const act = useAction();
   const [ready, setReady] = useState('');
@@ -58,7 +59,7 @@ function OrderReadiness({ so, onChanged }) {
         ]} />
         <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
         <V2Panel title={`${o.so} · ${o.jobName || ''}`} sub={`JSS ${o.spec} v${o.jssVersion} · ${o.customer} · due ${o.due || '—'}`}
-          right={<button className="btn btn-g" disabled={!o.gate2.open || Number(o.availableToPlan) <= 0} onClick={() => setPlan(true)}>Plan quantity →</button>}>
+          right={can('RUN_PLAN') ? <button className="btn btn-g" disabled={!o.gate2.open || Number(o.availableToPlan) <= 0} onClick={() => setPlan(true)}>Plan quantity →</button> : null}>
           <div style={{ padding: 14 }}>
             {!o.gate2.open && <V2Note>{o.gate2.reason}</V2Note>}
             <div className="v6-between" style={{ marginBottom: 12 }}>
@@ -94,7 +95,7 @@ function OrderReadiness({ so, onChanged }) {
 
 /** Quantity to plan → feasible machine slots (or the reasons) → create a draft run. */
 export function PlanDialog({ order, onClose, onDone }) {
-  const [qty, setQty] = useState(String(Math.min(Number(order.availableToPlan) || 0, 200)));
+  const [qty, setQty] = useState('');
   const [from, setFrom] = useState('');
   const [pv, setPv] = useState(null);
   const act = useAction();

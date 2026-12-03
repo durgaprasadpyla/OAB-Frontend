@@ -4,8 +4,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, STATUS_LABEL } from '../../lib/v6.js';
-import { Loading, Status, Table } from './ui.jsx';
+import { v6, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } from '../../lib/v6.js';
+import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import OpDocuments from './OpDocuments.jsx';
 
 const FLOW = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'QC_HOLD', 'QC_CLEARED', 'COMPLETED'];
@@ -65,13 +65,20 @@ export function PoContext({ p }) {
 
 function PoDetail({ id, onChanged }) {
   const st = useLoad(() => v6.po(id), [id]);
+  const { can } = usePerms();
+  const act = useAction();
+  const [cancel, setCancel] = useState(false);
+  const [reason, setReason] = useState('');
   const [tab, setTab] = useState('overview');
   useEffect(() => { setTab('overview'); }, [id]);
   const p = st.data;
   return (
     <Loading state={st}>
       {p && (<>
-        <V2Panel title={`${p.poNo} · ${p.operationKey}`} sub={`Run ${p.runNo} · ${p.customer || ''}`}>
+        <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+        <V2Panel title={`${p.poNo} · ${p.operationKey}`} sub={`Run ${p.runNo} · ${p.customer || ''}`}
+          right={can('RUN_RELEASE') && ['DRAFT', 'RELEASED', 'MATERIAL_ISSUED'].includes(p.status)
+            ? <button className="btn btn-s" onClick={() => setCancel(true)}>Cancel production order</button> : null}>
           <div style={{ padding: 14 }}>
             <PoContext p={p} />
             <div className="v6-steps">
@@ -85,6 +92,12 @@ function PoDetail({ id, onChanged }) {
           </div>
         </V2Panel>
         {tab === 'overview' ? <PoOverview p={p} /> : <OpDocuments id={id} doc={tab} onChanged={() => { st.reload(); onChanged(); }} />}
+        <Confirm open={cancel} danger title={`Cancel ${p.poNo}`} busy={act.busy} confirmLabel="Cancel production order" disabled={!reason.trim()}
+          onClose={() => { setCancel(false); setReason(''); }}
+          onConfirm={async () => { const r = await act.run(() => v6.poCommand(p.id, 'cancel', { reason }, idemKey('cancel')), `${p.poNo} cancelled.`); if (r) { setCancel(false); setReason(''); st.reload(); onChanged(); } }}>
+          <p className="v6-muted">Material issued to this order must be returned to stores first. Its machine time is released.</p>
+          <Field label="Reason (required)"><textarea rows={2} aria-label="Cancel reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        </Confirm>
       </>)}
     </Loading>
   );

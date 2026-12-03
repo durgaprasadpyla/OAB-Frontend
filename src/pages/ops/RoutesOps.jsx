@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
-import { v6, useLoad } from '../../lib/v6.js';
+import { v6, useLoad, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function RoutesOps() {
@@ -87,13 +87,14 @@ function OpKey({ routeId, s, onSaved }) {
 }
 
 function TemplatesTab({ admin }) {
+  const { can } = usePerms();
   const st = useLoad(() => v6.templates(), []);
   const act = useAction();
   const [edit, setEdit] = useState(null);
   const [text, setText] = useState('');
   const [approve, setApprove] = useState(null);
   return (<>
-    <V2Note>Templates follow the client's source sheets (A1316 CI Flexo, A1419 Miyakoshi, A1439 Thallo, MAP, pouching). They print nothing until approved after the field-by-field sign-off. A template applies to machines whose machine type matches (Master Data → Machines).</V2Note>
+    <V2Note>Each template describes one machine format (CI Flexo, Miyakoshi MK offset, Thallo offset, MAP, pouching, generic, travel card). Documents print only from an approved template. A template applies to machines whose machine type matches (Master Data → Machines).</V2Note>
     <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
     <V2Panel title="Template registry">
       <Loading state={st}>
@@ -104,7 +105,7 @@ function TemplatesTab({ admin }) {
           { label: 'Status', render: (t) => <Status value={t.approvalStatus} /> },
           { label: '', render: (t) => <div className="v6-row">
             {admin && t.approvalStatus !== 'RETIRED' && <button className="btn btn-s" onClick={() => { setEdit(t); setText(JSON.stringify({ name: t.name, operationKey: t.operationKey, machineType: t.machineType || '', printLayoutId: t.printLayoutId, fieldSchema: t.fieldSchema }, null, 2)); }}>New revision</button>}
-            {admin && t.approvalStatus === 'DRAFT' && <button className="btn btn-g" onClick={() => setApprove(t)}>Approve</button>}</div> }]} />
+            {can('TEMPLATE_APPROVE') && t.approvalStatus === 'DRAFT' && <button className="btn btn-g" onClick={() => setApprove(t)}>Approve</button>}</div> }]} />
       </Loading>
     </V2Panel>
     <Confirm open={!!approve} title={approve ? `Approve ${approve.templateCode} r${approve.revision}` : ''} busy={act.busy} confirmLabel="Approve template" onClose={() => setApprove(null)}

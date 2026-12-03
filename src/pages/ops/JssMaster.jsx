@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
 import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
+import { api } from '../../api.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
@@ -96,7 +97,7 @@ function JssDetail({ spec, perms, editPath, onChanged }) {
         <V2Panel title={TAB_LABEL[tab]} sub={latest ? `Version ${latest.versionNo} · ${latest.status.toLowerCase()}` : ''}
           right={<div className="v6-row">
             {can('JSS_PREPARE') && ['PENDING', 'REJECTED'].includes(tabRow(tab).status) && <button className="btn btn-s" onClick={() => setDlg({ tab, action: 'submit' })}>Submit for approval</button>}
-            {can(APPROVE_PERM[tab]) && tabRow(tab).status !== 'APPROVED' && <>
+            {can(APPROVE_PERM[tab]) && tabRow(tab).status === 'SUBMITTED' && <>
               <button className="btn btn-r" onClick={() => setDlg({ tab, action: 'reject' })}>Reject</button>
               <button className="btn btn-g" onClick={() => setDlg({ tab, action: 'approve' })}>✓ Approve this tab</button>
             </>}
@@ -105,7 +106,7 @@ function JssDetail({ spec, perms, editPath, onChanged }) {
             <ApprovalLine row={tabRow(tab)} />
             {tab === 'SPEC' && <SpecTab spec={d.working.SPEC} />}
             {tab === 'ROUTE' && <RouteTab route={d.working.ROUTE} />}
-            {tab === 'BOM' && <BomTab bom={d.working.BOM} />}
+            {tab === 'BOM' && <BomTab spec={spec} bom={d.working.BOM} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
             {tab === 'MDS' && <MdsTab spec={spec} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
           </div>
         </V2Panel>
@@ -170,13 +171,50 @@ function RouteTab({ route }) {
   </>);
 }
 
-function BomTab({ bom }) {
+const RULES = ['', 'WHOLE_ROLL', 'PER_UNIT', 'PER_METRE', 'AS_ISSUED'];
+
+function BomTab({ spec, bom, route, canEdit, onSaved }) {
+  const [edit, setEdit] = useState(null);
+  const act = useAction();
+  const key = (l) => `${l.departmentId}|${l.stageSeq ?? ''}|${l.itemId}`;
+  async function save() {
+    const cur = await act.run(() => api(`/api/bom/${encodeURIComponent(spec)}`));
+    if (!cur) return;
+    const items = (cur.items || []).map((it) => {
+      const e = edit[key(it)] || {};
+      return { departmentId: it.departmentId, itemId: it.itemId, stageSeq: it.stageSeq, qtyPerBase: it.qtyPerBase, uom: it.uom,
+        conversionFactor: e.conversionFactor === '' ? null : e.conversionFactor, conversionUom: e.conversionUom || null,
+        consumptionRule: e.consumptionRule || null, outputToStageSeq: e.outputToStageSeq === '' || e.outputToStageSeq == null ? null : Number(e.outputToStageSeq) };
+    });
+    const r = await act.run(() => api(`/api/bom/${encodeURIComponent(spec)}`, { method: 'PUT', body: { baseQty: cur.baseQty, baseUom: cur.baseUom, items } }),
+      'BOM rules saved. Tab 3 needs approval for this version.');
+    if (r) { setEdit(null); onSaved(); }
+  }
+  if (edit) {
+    const set = (l, k, v) => setEdit((x) => ({ ...x, [key(l)]: { ...x[key(l)], [k]: v } }));
+    return (<>
+      <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+      <p className="v6-muted">Enter only factors and rules the client has approved. Quantities and items are edited in the JSS editor (Route and BOM).</p>
+      <Table rows={(bom && bom.lines) || []} cols={[
+        { label: 'Operation', render: (l) => `${l.stageSeq ?? ''} ${l.departmentName}` }, { label: 'Item', key: 'itemCode' },
+        { label: 'Conversion factor', render: (l) => <input className="v6-cell" aria-label={`Conversion factor ${l.itemCode}`} value={(edit[key(l)] || {}).conversionFactor ?? ''} onChange={(e) => set(l, 'conversionFactor', e.target.value)} /> },
+        { label: 'Factor unit', render: (l) => <input className="v6-cell" aria-label={`Factor unit ${l.itemCode}`} value={(edit[key(l)] || {}).conversionUom ?? ''} onChange={(e) => set(l, 'conversionUom', e.target.value)} /> },
+        { label: 'Consumption rule', render: (l) => <select aria-label={`Consumption rule ${l.itemCode}`} value={(edit[key(l)] || {}).consumptionRule ?? ''} onChange={(e) => set(l, 'consumptionRule', e.target.value)}>
+          {RULES.map((r) => <option key={r} value={r}>{r ? r.replace('_', ' ').toLowerCase() : '—'}</option>)}</select> },
+        { label: 'Output to operation', render: (l) => <select aria-label={`Output to operation ${l.itemCode}`} value={(edit[key(l)] || {}).outputToStageSeq ?? ''} onChange={(e) => set(l, 'outputToStageSeq', e.target.value)}>
+          <option value="">—</option>{((route && route.stages) || []).map((s) => <option key={s.seq} value={s.seq}>{s.seq}. {s.departmentName}</option>)}</select> }]} />
+      <div className="v6-row" style={{ marginTop: 8 }}><button className="btn btn-s" onClick={() => setEdit(null)}>Cancel</button><button className="btn btn-g" disabled={act.busy} onClick={save}>Save BOM rules</button></div>
+    </>);
+  }
   return (<>
+    {canEdit && (bom && bom.lines && bom.lines.length > 0) && <div className="v6-row" style={{ justifyContent: 'flex-end' }}>
+      <button className="btn btn-s" onClick={() => setEdit(Object.fromEntries(bom.lines.map((l) => [key(l), { conversionFactor: l.conversionFactor ?? '', conversionUom: l.conversionUom ?? '', consumptionRule: l.consumptionRule ?? '', outputToStageSeq: l.outputToStageSeq ?? '' }])))}>✎ Edit conversion & consumption rules</button></div>}
     <p className="v6-muted">Quantities per {num(bom && bom.baseQty)} {(bom && bom.baseUom) || 'units'} of output, by route operation.</p>
     <Table rows={(bom && bom.lines) || []} empty="No BOM lines. QC maintains them in the JSS editor (Route and BOM)." cols={[
       { label: 'Operation', render: (l) => `${l.stageSeq ?? ''} ${l.departmentName}` }, { label: 'Item', key: 'itemCode' }, { label: 'Material', key: 'itemName' },
       { label: 'Qty per base', key: 'qtyPerBase' }, { label: 'UOM', key: 'uom' },
       { label: 'Approved conversion', render: (l) => l.conversionFactor ? `${l.conversionFactor} ${l.conversionUom || ''}` : '—' },
+      { label: 'Consumption rule', render: (l) => l.consumptionRule ? l.consumptionRule.replace('_', ' ').toLowerCase() : '—' },
       { label: 'Output to operation', render: (l) => l.outputToStageSeq ?? '—' }]} />
   </>);
 }

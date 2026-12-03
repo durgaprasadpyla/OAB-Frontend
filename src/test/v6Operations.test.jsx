@@ -20,7 +20,7 @@ const JSS = {
   gate1: { open: true, reason: '' }, gate2: { open: false, reason: 'JSS A1339 v1: BOM and Machine Data Sheet not approved — Ready to Produce is blocked.' },
   versions: [{ versionNo: 1, status: 'ACTIVE', tabs: [
     { tab: 'SPEC', status: 'APPROVED', decidedBy: 'boss', decidedRole: 'superadmin', decidedAt: '2026-12-02T10:00:00Z' },
-    { tab: 'ROUTE', status: 'APPROVED' }, { tab: 'BOM', status: 'PENDING' }, { tab: 'MDS', status: 'PENDING' }], snapshot: {} }],
+    { tab: 'ROUTE', status: 'APPROVED' }, { tab: 'BOM', status: 'SUBMITTED', preparedBy: 'qc1' }, { tab: 'MDS', status: 'PENDING' }], snapshot: {} }],
   working: { SPEC: { customer: 'Amazon', jobName: 'Poly Bag 1500 g MAP', material: 'BOPP' },
     ROUTE: { routeId: 1, routeName: 'PR-LM-PO', stages: [{ seq: 1, departmentId: 1, departmentName: 'Printing', operationKey: 'PRINTING' }], dependencies: [{ seq: 1, dependsOn: [] }],
       machines: [{ departmentId: 1, stageSeq: 1, machineId: 9, machineCode: 'PR1', eligible: true, speed: '1', speedUom: 'pcs/min' }] },
@@ -46,7 +46,7 @@ function installFetch(over = {}) {
     const method = (opts.method || 'GET').toUpperCase();
     calls.push({ method, url: u, body: opts.body ? JSON.parse(opts.body) : null, headers: opts.headers || {} });
     for (const [k, v] of Object.entries(over)) if (u.startsWith(k)) return typeof v === 'function' ? v(u, method, opts) : (v && typeof v.json === 'function' ? v : res(v));
-    if (u.startsWith('/api/v6/me')) return res({ user: 'u', role: ROLE, permissions: ['JSS_PREPARE', 'JSS_APPROVE_SPEC', 'JSS_APPROVE_ROUTE', 'JSS_APPROVE_BOM', 'JSS_APPROVE_MDS', 'RUN_PLAN', 'RUN_RELEASE', 'PO_EXECUTE', 'QC_DECIDE'] });
+    if (u.startsWith('/api/v6/me')) return res({ user: 'u', role: ROLE, permissions: ['JSS_PREPARE', 'JSS_APPROVE_SPEC', 'JSS_APPROVE_ROUTE', 'JSS_APPROVE_BOM', 'JSS_APPROVE_MDS', 'RUN_PLAN', 'RUN_RELEASE', 'PO_EXECUTE', 'QC_DECIDE', 'MAT_ISSUE', 'TEMPLATE_APPROVE'] });
     if (u.startsWith('/api/v6/dashboard')) return res({ openOrders: 1, jssGate1: 1, jssPendingApprovals: 2, poByStatus: { RELEASED: 3 }, todayPos: [], fgPosted: 0, sfgPosted: 0, dispatched: 0 });
     if (u.startsWith('/api/v6/jss/A1339/mds')) return res({ spec: 'A1339', operations: [{ seq: 1, departmentName: 'Printing', operationKey: 'PRINTING', machines: [{ machineId: 9, machineCode: 'PR1', template: TEMPLATE, values: null }] }] });
     if (u.startsWith('/api/v6/jss/A1339')) return res(JSS);
@@ -116,6 +116,15 @@ describe('BloomFlex V6 — Operations workspace', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/v6/jss/A1339/tabs/BOM/approve' && c.body.remarks === 'checked')).toBe(true));
   });
 
+  it('the approve button appears only for a submitted tab', async () => {
+    renderAt('/ops/jss');
+    expect(await screen.findByText('A1339 · Poly Bag 1500 g MAP')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /4 · Machine Data Sheet/ }));
+    await screen.findByText('Print stations · 8');
+    expect(screen.queryByRole('button', { name: '✓ Approve this tab' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Submit for approval' })).toBeTruthy();
+  });
+
   it('JSS tab 4 lays the machine data sheet out by the machine template (8 CI Flexo stations)', async () => {
     renderAt('/ops/jss');
     fireEvent.click(await screen.findByRole('tab', { name: /4 · Machine Data Sheet/ }));
@@ -133,8 +142,9 @@ describe('BloomFlex V6 — Operations workspace', () => {
     expect(screen.getAllByText('4,000').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Plan quantity →' }));
     const qty = await screen.findByLabelText('Quantity to plan now');
-    expect(qty.value).toBe('200');
+    expect(qty.value).toBe('');          // the planner enters the quantity — nothing is pre-filled
     expect(screen.getByRole('button', { name: 'Create draft run' }).disabled).toBe(true);
+    fireEvent.change(qty, { target: { value: '200' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find machine slots' }));
     expect(await screen.findByText('14:00–17:20')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create draft run' }));

@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, idemKey } from '../../lib/v6.js';
+import { v6, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import { PlanDialog } from './MaterialReadiness.jsx';
 
@@ -13,6 +13,7 @@ const todayIso = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0
 
 export default function PlannerV6() {
   const nav = useNavigate();
+  const { can } = usePerms();
   const runs = useLoad(() => v6.runs(), []);
   const orders = useLoad(() => v6.orders(false), []);
   const [from, setFrom] = useState(todayIso());
@@ -66,7 +67,7 @@ export default function PlannerV6() {
                   <small>JSS {o.spec} v{o.jssVersion} · order {num(o.orderQty)} · ready {num(o.materialReadyQty)}</small>
                   <small>scheduled {num(o.scheduledQty)} · available {num(o.availableToPlan)}</small>
                   <div className="v6-row" style={{ marginTop: 6 }}>
-                    <button className="btn btn-g" disabled={!o.gate2.open} title={o.gate2.open ? '' : o.gate2.reason} onClick={() => setPlanFor(o)}>Select quantity →</button>
+                    <button className="btn btn-g" disabled={!o.gate2.open || !can('RUN_PLAN')} title={o.gate2.open ? '' : o.gate2.reason} onClick={() => setPlanFor(o)}>Select quantity →</button>
                   </div>
                 </div>
               ))}
@@ -103,8 +104,8 @@ export default function PlannerV6() {
                 { label: 'Operations', render: (r) => r.operationPos.map((p) => `${p.operationKey}@${p.machineCode || '—'} ${String(p.planDate).slice(5, 10)} ${hhmm(p.startMin)}`).join(' → ') },
                 { label: 'Status', render: (r) => <Status value={r.status} /> },
                 { label: '', render: (r) => <div className="v6-row">
-                  {r.status === 'DRAFT' && <button className="btn btn-g" onClick={() => setDlg({ kind: 'release', run: r, key: idemKey('rel') })}>Release</button>}
-                  {['DRAFT', 'RELEASED'].includes(r.status) && <button className="btn btn-s" onClick={() => setDlg({ kind: 'cancel', run: r })}>Cancel</button>}
+                  {can('RUN_RELEASE') && r.status === 'DRAFT' && <button className="btn btn-g" onClick={() => setDlg({ kind: 'release', run: r, key: idemKey('rel') })}>Release</button>}
+                  {can('RUN_RELEASE') && ['DRAFT', 'RELEASED'].includes(r.status) && <button className="btn btn-s" onClick={() => setDlg({ kind: 'cancel', run: r })}>Cancel</button>}
                 </div> }]} />
             </Loading>
           </V2Panel>

@@ -25,6 +25,7 @@ export const v6 = {
   jssMds: (spec) => api(`/api/v6/jss/${enc(spec)}/mds`),
   saveMds: (spec, stageSeq, machineId, values) => put(`/api/v6/jss/${enc(spec)}/mds/${stageSeq}/${machineId}`, { values }),
   jssVersion: (spec, no) => api(`/api/v6/jss/${enc(spec)}/versions/${no}`),
+  gates: (spec) => api(`/api/v6/jss/${enc(spec)}/gates`),
 
   templates: () => api('/api/v6/templates'),
   saveTemplate: (code, body) => post(`/api/v6/templates/${enc(code)}/revisions`, body),
@@ -134,3 +135,15 @@ export const PAGES = [
 ];
 
 export const pagesFor = (role) => PAGES.filter((p) => !p.roles || p.roles.includes(role));
+
+/** The signed-in user's V6 permission keys (from the server's configurable permissions). */
+let permCache = null;
+export function usePerms() {
+  const [perms, setPerms] = useState(permCache || []);
+  useEffect(() => {
+    let live = true;
+    v6.me().then((m) => { permCache = (m && m.permissions) || []; if (live) setPerms(permCache); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return { can: (k) => perms.includes(k), perms };
+}

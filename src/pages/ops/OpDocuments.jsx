@@ -5,8 +5,7 @@
 // Thallo offset (offset + flexo, 28 ink keys), MAP, pouching or the generic sheet.
 import { useEffect, useState } from 'react';
 import { V2Panel, V2Note } from '../../components/V2Ui.jsx';
-import { useAuth } from '../../auth.jsx';
-import { v6, useLoad, num, hhmm } from '../../lib/v6.js';
+import { v6, useLoad, num, hhmm, usePerms } from '../../lib/v6.js';
 import { Banner, Loading, useAction } from './ui.jsx';
 
 export default function OpDocuments({ id, doc, onChanged }) {
@@ -31,6 +30,7 @@ export default function OpDocuments({ id, doc, onChanged }) {
 }
 
 const released = (d) => !['DRAFT', 'CANCELLED'].includes(d.po.status);
+const templateBlocked = (d) => (d.mdsBlocked || []).some((b) => /template/i.test(b));
 
 function MdsView({ d, onPrint }) {
   const blocked = d.mdsBlocked || [];
@@ -48,14 +48,14 @@ function MdsView({ d, onPrint }) {
 function dprCols(d) { return ((d.template && d.template.fieldSchema && d.template.fieldSchema.dprColumns) || []); }
 
 function DprView({ d, onPrint, onSaved }) {
-  const { role } = useAuth();
+  const { can } = usePerms();
   const [rows, setRows] = useState(() => (d.dpr && d.dpr.length ? d.dpr : [{}]).map((r) => ({ rollLabel: r.rollLabel || '', good: r.good ?? '', waste: r.waste ?? '', reject: r.reject ?? '', values: r.values || {} })));
   const [ink, setInk] = useState(d.inkKeys || {});
   const act = useAction();
   const cols = dprCols(d);
   const inkKeys = (d.template && d.template.fieldSchema && d.template.fieldSchema.inkKeys) || 0;
   const stations = (d.template && d.template.fieldSchema && d.template.fieldSchema.stations) || null;
-  const editable = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'PAUSED'].includes(d.po.status) && ['plant', 'mis', 'pm', 'superadmin'].includes(role);
+  const editable = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'PAUSED'].includes(d.po.status) && can('PO_EXECUTE');
   const setRow = (i, k, v) => setRows((rs) => rs.map((r, j) => (j === i ? (k.startsWith('v.') ? { ...r, values: { ...r.values, [k.slice(2)]: v } } : { ...r, [k]: v }) : r)));
   const tot = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
   async function save() {
@@ -69,7 +69,7 @@ function DprView({ d, onPrint, onSaved }) {
       right={<div className="v6-row">
         {editable && <button className="btn btn-s" onClick={() => setRows((r) => [...r, { rollLabel: '', good: '', waste: '', reject: '', values: {} }])}>＋ Add roll</button>}
         {editable && <button className="btn btn-b" disabled={act.busy} onClick={save}>Save DPR</button>}
-        <button className="btn btn-g" disabled={!released(d)} onClick={onPrint}>⎙ Print production sheet</button></div>}>
+        <button className="btn btn-g" disabled={!released(d) || templateBlocked(d)} title={templateBlocked(d) ? 'The machine document template is not approved yet' : ''} onClick={onPrint}>⎙ Print production sheet</button></div>}>
       <div style={{ padding: 14 }}>
         <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
         {!editable && <p className="v6-muted">Read-only — readings are entered while the production order is released or running, by production.</p>}

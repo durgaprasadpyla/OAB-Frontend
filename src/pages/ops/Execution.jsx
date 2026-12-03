@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, idemKey } from '../../lib/v6.js';
+import { v6, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function Execution() {
   const nav = useNavigate();
+  const { can } = usePerms();
   const st = useLoad(() => v6.pos('RELEASED,MATERIAL_ISSUED,RUNNING,PAUSED,QC_HOLD'), []);
   const act = useAction();
   const [dlg, setDlg] = useState(null);
@@ -44,9 +45,9 @@ export default function Execution() {
             { label: 'State', render: (p) => <Status value={p.status} /> },
             { label: 'Actions', render: (p) => <div className="v6-row">
               <button className="btn btn-s" onClick={() => nav('/ops/pos?id=' + p.id)}>Documents</button>
-              {['RELEASED', 'MATERIAL_ISSUED'].includes(p.status) && <button className="btn btn-g" onClick={() => open('start', p)}>Start</button>}
-              {p.status === 'RUNNING' && <><button className="btn btn-s" onClick={() => open('pause', p)}>Pause</button><button className="btn btn-b" onClick={() => open('stop', p)}>Stop / DPR</button></>}
-              {p.status === 'PAUSED' && <><button className="btn btn-g" onClick={() => open('resume', p)}>Resume</button><button className="btn btn-b" onClick={() => open('stop', p)}>Stop / DPR</button></>}
+              {can('PO_EXECUTE') && ['RELEASED', 'MATERIAL_ISSUED'].includes(p.status) && <button className="btn btn-g" onClick={() => open('start', p)}>Start</button>}
+              {can('PO_EXECUTE') && p.status === 'RUNNING' && <><button className="btn btn-s" onClick={() => open('pause', p)}>Pause</button><button className="btn btn-b" onClick={() => open('stop', p)}>Stop / DPR</button></>}
+              {can('PO_EXECUTE') && p.status === 'PAUSED' && <><button className="btn btn-g" onClick={() => open('resume', p)}>Resume</button><button className="btn btn-b" onClick={() => open('stop', p)}>Stop / DPR</button></>}
             </div> }]} />
         </Loading>
       </V2Panel>

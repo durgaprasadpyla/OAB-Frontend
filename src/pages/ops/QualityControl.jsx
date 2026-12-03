@@ -4,7 +4,7 @@
 // operation, FG. Rejected output never enters stock.
 import { useState } from 'react';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, idemKey } from '../../lib/v6.js';
+import { v6, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 /** Readable names for the machine-sheet targets: "Film thickness (µm)", "Station 2 · Ink color". */
@@ -18,6 +18,7 @@ function targetLabels(schema) {
 }
 
 export default function QualityControl() {
+  const { can } = usePerms();
   const st = useLoad(() => v6.pos('QC_HOLD,QC_CLEARED,REJECTED'), []);
   const qcr = useLoad(() => v6.report('qc'), []);
   const act = useAction();
@@ -31,7 +32,7 @@ export default function QualityControl() {
     const tg = (d.snapshot && d.snapshot.mdsSetting && d.snapshot.mdsSetting.values) || {};
     const label = targetLabels(d.snapshot && d.snapshot.template && d.snapshot.template.fieldSchema);
     setF({ decision: 'CLEARED', inspector: '', acceptedQty: String(d.reportedGood ?? ''), reason: '',
-      checks: Object.entries(tg).slice(0, 40).map(([k, v]) => ({ parameter: label[k] || k, target: v, observed: '', ok: true })) });
+      checks: Object.entries(tg).map(([k, v]) => ({ parameter: label[k] || k, target: v, observed: '', ok: true })) });
     setDlg({ kind: 'qc', p: d, key: idemKey('qc') });
   }
   async function submit() {
@@ -60,7 +61,7 @@ export default function QualityControl() {
             { label: 'JSS / operation', render: (p) => `${p.spec} v${p.jssVersion} · ${p.operationKey}` },
             { label: 'Reported good', render: (p) => num(p.reportedGood) }, { label: 'Waste', render: (p) => num(p.reportedWaste) },
             { label: 'Accepted', render: (p) => num(p.acceptedQty) }, { label: 'State', render: (p) => <Status value={p.status} /> },
-            { label: '', render: (p) => p.status === 'QC_HOLD' ? <button className="btn btn-g" onClick={() => inspect(p)}>Inspect / decide</button>
+            { label: '', render: (p) => !can('QC_DECIDE') ? null : p.status === 'QC_HOLD' ? <button className="btn btn-g" onClick={() => inspect(p)}>Inspect / decide</button>
               : p.status === 'QC_CLEARED' ? <button className="btn btn-b" onClick={() => setDlg({ kind: 'complete', p, key: idemKey('complete') })}>Complete → stock</button> : null }]} />
         </Loading>
       </V2Panel>

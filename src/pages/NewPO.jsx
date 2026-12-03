@@ -10,6 +10,7 @@ import { uniqueSpecs } from '../lib/specs.js';
 import { isStayFreshJobType } from '../lib/jssSpec.js';
 import { fgAvail, fgAddAllocation } from '../lib/fg.js';
 import FgAllocModal from '../components/FgAllocModal.jsx';
+import { v6 } from '../lib/v6.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 /** A Customer Master row's identity in the location picker: the location AND its warehouse. */
@@ -271,9 +272,22 @@ export default function NewPO() {
   function toggleAll(on) { setSkus((xs) => xs.map((s) => ({ ...s, checked: on }))); }
   function setRow(i, patch) { setSkus((xs) => xs.map((s, j) => (j === i ? { ...s, ...patch } : s))); }
 
-  function goStep3() {
+  async function goStep3() {
     const chosen = skus.filter((s) => s.checked);
     if (!chosen.length) return alert('Select at least one SKU');
+    // BloomFlex V6 Gate 1: an order needs a JSS whose Specifications and Route are approved.
+    // Checked here so the user learns it on selection, not only when the order is saved.
+    try {
+      const me = await v6.me();
+      if (me && me.gatesEnforced) {
+        const blocked = [];
+        for (const s of chosen) {
+          const g = await v6.gates(s.spec).catch(() => null);
+          if (g && g.gate1 && !g.gate1.open) blocked.push(g.gate1.reason || s.spec);
+        }
+        if (blocked.length) return alert(blocked.join(' · '));
+      }
+    } catch { /* V6 not available — the server still checks on save */ }
     for (const s of chosen) if (!num(s.qty)) return alert('Enter qty for: ' + String(s.jobName || '').slice(0, 40));
     // 30.09 PE3: the finished goods chosen against each line, within what is in stock
     // and what the line orders

@@ -7,11 +7,12 @@ import { Link } from 'react-router-dom';
 import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
-import { v6, useLoad, num, idemKey } from '../../lib/v6.js';
+import { v6, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function StoresRolls() {
   const { role } = useAuth();
+  const { can } = usePerms();
   const pos = useLoad(() => v6.pos('RELEASED,MATERIAL_ISSUED,RUNNING,PAUSED,QC_HOLD,QC_CLEARED'), []);
   const [poId, setPoId] = useState('');
   const [roll, setRoll] = useState('');
@@ -35,7 +36,7 @@ export default function StoresRolls() {
           </div>
         </V2Panel>
         <div>
-          {poId ? <PoMaterial key={poId} id={poId} canIssue={['stores', 'superadmin'].includes(role)} onChanged={pos.reload} /> : <div className="v6-empty">Pick a production order.</div>}
+          {poId ? <PoMaterial key={poId} id={poId} canIssue={can('MAT_ISSUE')} onChanged={pos.reload} /> : <div className="v6-empty">Pick a production order.</div>}
           <V2Panel title="Roll history" right={<div className="v6-row">
             <input className="v6-cell" style={{ width: 160 }} placeholder="Scan / type roll id" aria-label="Roll id" value={roll} onChange={(e) => setRoll(e.target.value)} />
             <button className="btn btn-s" disabled={!roll.trim()} onClick={async () => { const r = await act.run(() => v6.report('roll-history', { roll: roll.trim() })); setHist(r || null); }}>Show</button></div>}>
