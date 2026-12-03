@@ -43,6 +43,14 @@ export const v6 = {
   closeOrder: (so, reason) => post(`/api/v6/order/close?so=${enc(so)}`, { reason }),
   allocate: (so, unitId, qty) => post('/api/stores/allocations', { so, unitId, qty }),
   reschedule: (id, body) => post(`/api/v6/operation-pos/${id}/reschedule`, body || {}),
+  followOverruns: () => post('/api/v6/schedule/follow-overruns', {}),
+  /** Boards: first move not-started orders whose prerequisites overran, then list (rows.moves = what moved). */
+  posAfterCheck: async (status) => {
+    let moves = [];
+    try { moves = (await v6.followOverruns()) || []; } catch { /* the list still loads */ }
+    const rows = await v6.pos(status);
+    return Object.assign(Array.isArray(rows) ? rows : [], { moves });
+  },
   setHandoff: (routeId, seq, handoffMin) => put(`/api/v6/routes/${routeId}/stages/${seq}/handoff`, { handoffMin }),
   preview: (so, qty, from) => post('/api/v6/plans/preview', { so, qty, from }),
   createRun: (so, qty, from, key) => post('/api/v6/runs', { so, qty, from }, key),

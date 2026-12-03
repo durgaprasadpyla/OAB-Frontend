@@ -87,3 +87,15 @@ export function Table({ cols, rows, empty = 'Nothing to show.', rowKey, onRow, s
     </div>
   );
 }
+
+/** Production orders the system moved because a prerequisite overran (or could not move). */
+export function AutoMoves({ moves }) {
+  if (!moves || !moves.length) return null;
+  const ok = moves.filter((m) => !m.error), bad = moves.filter((m) => m.error);
+  return (
+    <div className="al al-y" role="status" style={{ marginBottom: 10 }}>
+      {ok.length > 0 && <div><b>Moved automatically — a prerequisite operation overran:</b> {ok.map((m) => `${m.poNo} ${m.from} → ${m.to} on ${m.machine}`).join(' · ')}</div>}
+      {bad.map((m) => <div key={m.poNo}><b>{m.poNo}</b> could not be moved automatically ({m.error}) — reschedule it.</div>)}
+    </div>
+  );
+}

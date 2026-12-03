@@ -159,6 +159,14 @@ describe('BloomFlex V6 — Operations workspace', () => {
     });
   });
 
+  it('BF-G08: boards report production orders moved automatically after an overrun', async () => {
+    installFetch({ '/api/v6/schedule/follow-overruns': [{ poNo: 'OPO-000001-02', from: '2026-12-03 15:00', to: '2026-12-03 18:20', machine: 'LM1' }] });
+    renderAt('/ops/execution');
+    expect(await screen.findByText(/Moved automatically/)).toBeTruthy();
+    expect(screen.getByText(/OPO-000001-02 2026-12-03 15:00 → 2026-12-03 18:20 on LM1/)).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST' && c.url === '/api/v6/schedule/follow-overruns')).toBe(true);
+  });
+
   it('AT-09: the MDS opens from the production order and prints its own SO, machine and 200-unit split', async () => {
     renderAt('/ops/pos?id=5');
     fireEvent.click(await screen.findByRole('tab', { name: 'Machine data sheet (MDS/TDS)' }));

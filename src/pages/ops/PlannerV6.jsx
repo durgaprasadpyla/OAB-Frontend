@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { v6, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
-import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import { PlanDialog } from './MaterialReadiness.jsx';
 
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -17,7 +17,7 @@ export default function PlannerV6() {
   const runs = useLoad(() => v6.runs(), []);
   const orders = useLoad(() => v6.orders(false), []);
   const [from, setFrom] = useState(todayIso());
-  const pos = useLoad(() => v6.pos('DRAFT,RELEASED,MATERIAL_ISSUED,RUNNING,PAUSED,QC_HOLD,QC_CLEARED,COMPLETED'), []);
+  const pos = useLoad(() => v6.posAfterCheck('DRAFT,RELEASED,MATERIAL_ISSUED,RUNNING,PAUSED,QC_HOLD,QC_CLEARED,COMPLETED'), []);
   const act = useAction();
   const [dlg, setDlg] = useState(null);
   const [reason, setReason] = useState('');
@@ -57,6 +57,7 @@ export default function PlannerV6() {
         { label: 'Operations in view', value: num(Object.values(grid).reduce((a, m) => a + Object.values(m).reduce((b, l) => b + l.length, 0), 0)) },
       ]} />
       <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+      <AutoMoves moves={pos.data && pos.data.moves} />
       <div className="v6-grid12">
         <V2Panel title="Ready-to-plan queue" sub="Approved JSS + BOM check + quantity left">
           <div style={{ padding: 10 }}>

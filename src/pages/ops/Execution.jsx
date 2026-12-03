@@ -4,12 +4,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { v6, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
-import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function Execution() {
   const nav = useNavigate();
   const { can } = usePerms();
-  const st = useLoad(() => v6.pos('RELEASED,MATERIAL_ISSUED,RUNNING,PAUSED,QC_HOLD'), []);
+  const st = useLoad(() => v6.posAfterCheck('RELEASED,MATERIAL_ISSUED,RUNNING,PAUSED,QC_HOLD'), []);
   const act = useAction();
   const [dlg, setDlg] = useState(null);
   const [f, setF] = useState({});
@@ -33,6 +33,7 @@ export default function Execution() {
       <V2Metrics items={[{ label: 'Released', value: num(n('RELEASED') + n('MATERIAL_ISSUED')) }, { label: 'Running', value: num(n('RUNNING')), tone: 'blue' },
         { label: 'Paused', value: num(n('PAUSED')), tone: 'warn' }, { label: 'QC hold', value: num(n('QC_HOLD')), tone: 'warn' }]} />
       <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+      <AutoMoves moves={st.data && st.data.moves} />
       <V2Panel title="Operator execution board">
         <Loading state={st}>
           <Table rows={rows} rowKey={(r) => r.id} empty="No released production orders." cols={[

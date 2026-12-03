@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { v6, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } from '../../lib/v6.js';
-import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import OpDocuments from './OpDocuments.jsx';
 
 const FLOW = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'QC_HOLD', 'QC_CLEARED', 'COMPLETED'];
@@ -13,7 +13,7 @@ const FLOW = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'QC_HOLD', 'QC_CLEARED',
 export default function ProductionOrders() {
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('');
-  const list = useLoad(() => v6.pos(status), [status]);
+  const list = useLoad(() => v6.posAfterCheck(status), [status]);
   const id = params.get('id') || (list.data && list.data[0] && String(list.data[0].id)) || '';
   const rows = list.data || [];
   const count = (s) => rows.filter((r) => r.status === s).length;
@@ -27,6 +27,7 @@ export default function ProductionOrders() {
         { label: 'QC hold', value: num(count('QC_HOLD')), tone: count('QC_HOLD') ? 'warn' : '' },
         { label: 'Completed', value: num(count('COMPLETED')), tone: 'good' },
       ]} />
+      <AutoMoves moves={list.data && list.data.moves} />
       <div className="v6-grid12">
         <V2Panel title="Production orders" right={<select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All</option>{Object.keys(STATUS_LABEL).filter((k) => ['DRAFT', ...FLOW, 'PAUSED', 'REJECTED', 'CANCELLED'].includes(k)).map((k) => <option key={k} value={k}>{STATUS_LABEL[k]}</option>)}
