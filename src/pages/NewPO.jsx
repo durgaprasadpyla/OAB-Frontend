@@ -11,6 +11,7 @@ import { isStayFreshJobType } from '../lib/jssSpec.js';
 import { fgAvail, fgAddAllocation } from '../lib/fg.js';
 import FgAllocModal from '../components/FgAllocModal.jsx';
 import { v6 } from '../lib/v6.js';
+import { sameSpecQty, sameSpecQtyMessage } from '../lib/soDupes.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 /** A Customer Master row's identity in the location picker: the location AND its warehouse. */
@@ -314,6 +315,10 @@ export default function NewPO() {
     // the rep's PO this run came from — read once, because the page's route state is
     // cleared once the sale orders exist
     const rp = repPo;
+    // 05.12: the same JSS for the same PO quantity is already on an earlier SO — show its
+    // PO number and let the operator verify before anything is created
+    const sameQty = sameSpecQty(mods.oab, selPO);
+    if (sameQty.length && !window.confirm(sameSpecQtyMessage(sameQty, poNum))) return;
     setBusy(true);
     try {
       // Send the chosen SKUs; the server assigns each SO number atomically and
