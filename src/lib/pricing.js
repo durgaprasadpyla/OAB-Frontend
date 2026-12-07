@@ -135,7 +135,9 @@ export function getUOM(dispatchForm) {
  * roll and getUOM's unit for everything else.
  */
 export const INVOICE_UOMS = ['Kgs', 'Mtrs', 'Pcs', 'Nos'];
-export function invoiceUOM(dispatchForm, sales) {
+export function invoiceUOM(dispatchForm, sales, jssUom = '') {
+  // 07.12: a unit set for the JSS itself wins (see jssUom.js)
+  if (String(jssUom || '').trim()) return String(jssUom).trim();
   const df = String(dispatchForm || '').toLowerCase().trim();
   const map = (sales && sales.invoice_uom && typeof sales.invoice_uom === 'object') ? sales.invoice_uom : {};
   const set = df && String(map[df] || '').trim();

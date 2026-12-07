@@ -1,3 +1,4 @@
+import { JSS_UOMS, jssInvoiceUom } from '../lib/jssUom.js';
 import { useEffect, useMemo } from 'react';
 import { useApi } from '../lib/useApi.js';
 import { custsInGroup } from '../lib/master.js';
@@ -159,6 +160,10 @@ export default function SpecFields({
         </Fg>
         <Pick label="Dispatch Form" value={form.dispatchForm} options={dispatchOptions} required
           onChange={(e) => set({ dispatchForm: val(e) })} />
+        {/* 07.12: the unit this job is invoiced in — it varies by job, not by dispatch form */}
+        <Pick label="Invoice UOM" value={form.uom || jssInvoiceUom(null, specCode || form.spec)} options={JSS_UOMS}
+          placeholder="— dispatch form default —" ariaLabel="Invoice UOM"
+          hint="Printed on the invoice, proforma and packing list" onChange={(e) => set({ uom: val(e) })} />
         <Pick label="Job Type" value={form.jobType} options={jobTypes} required
           onChange={(e) => set({ jobType: val(e) })}
           hint={form.jobType

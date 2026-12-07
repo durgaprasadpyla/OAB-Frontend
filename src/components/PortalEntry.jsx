@@ -37,7 +37,8 @@ async function copyText(text) {
  * outside the printable invoice, so it never appears on the PDF or printout.
  */
 export default function PortalEntry({ header, lines }) {
-  const f = invoicePortalFields(header, lines, ((useDataOptional() || {}).mods || {}).sales);
+  const dm = (useDataOptional() || {}).mods || {};
+  const f = invoicePortalFields(header, lines, dm.sales, dm.jss);
   const [copied, setCopied] = useState('');   // key of the last-copied field
   const flash = (key) => { setCopied(key); setTimeout(() => setCopied((k) => (k === key ? '' : k)), 1500); };
   const doCopy = async (key, value) => { if (await copyText(value)) flash(key); };

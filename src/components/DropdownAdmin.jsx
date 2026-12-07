@@ -1,3 +1,5 @@
+import { uomsFromSheet } from '../lib/jssUom.js';
+import { readSheet } from '../lib/xlsx.js';
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useData } from '../data.jsx';
 import { useAuth } from '../auth.jsx';
@@ -227,7 +229,8 @@ export default function DropdownAdmin() {
       </div>
 
       {def.panel === 'invoiceUom' ? (
-        <InvoiceUomPanel sales={sales} save={save} forms={ddList(sales, 'despatch')} />
+        <><InvoiceUomPanel sales={sales} save={save} forms={ddList(sales, 'despatch')} />
+          <JssUomImport save={save} /></>
       ) : def.panel === 'density' ? (
         <DensityPanel sales={sales} save={save} materials={filmSubstrates} />
       ) : def.panel === 'tooling' ? (
@@ -443,6 +446,54 @@ function InvoiceUomPanel({ sales, save, forms }) {
           })}
         </tbody>
       </table></div>
+    </div>
+  );
+}
+
+/**
+ * 07.12 — "the UOM varies by job": the invoice unit of each JSS, from a JSS Master
+ * Excel (columns Spec + UOM). Writes the unit onto each JSS; a spec not in the master
+ * is reported, never created.
+ */
+function JssUomImport({ save }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null);
+  async function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true); setNote(null);
+    try {
+      const { uoms, skipped } = uomsFromSheet(await readSheet(file));
+      const codes = Object.keys(uoms);
+      if (!codes.length) { setNote({ t: 'r', text: 'No rows with a Spec and a UOM (Kgs, Mtrs, Pcs or Nos) were found in that sheet.' }); return; }
+      let changed = 0; const missing = new Set(codes);
+      await save('jss', (prev) => (Array.isArray(prev) ? prev : []).map((j) => {
+        const code = String((j && j.spec) || '').trim().toUpperCase();
+        if (!uoms[code]) return j;
+        missing.delete(code);
+        if (String(j.uom || '') === uoms[code]) return j;
+        changed++;
+        return { ...j, uom: uoms[code] };
+      }), { retry: true });
+      setNote({ t: 'g', text: `✓ Invoice UOM set on ${changed} JSS (${codes.length - missing.size} matched).`
+        + (missing.size ? ` Not in the JSS master: ${[...missing].slice(0, 10).join(', ')}${missing.size > 10 ? ', …' : ''}.` : '')
+        + (skipped.length ? ` Skipped (unknown unit): ${skipped.slice(0, 10).join(', ')}.` : '') });
+    } catch (err) { setNote({ t: 'r', text: 'Import failed: ' + (err.message || err) }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="card" aria-label="Invoice UOM per JSS">
+      <div className="ctitle">Invoice UOM per JSS</div>
+      <div className="pg-sub" style={{ marginTop: 0 }}>
+        A unit set on the JSS wins over the dispatch form above. Edit it on the JSS (QC or the JSS editor), or upload a JSS Master Excel with
+        <strong> Spec</strong> and <strong>UOM</strong> columns to set many at once.
+      </div>
+      {note && <div className={'al al-' + note.t}>{note.text}</div>}
+      <label className="btn btn-s" style={{ cursor: busy ? 'wait' : 'pointer' }}>
+        {busy ? 'Importing…' : '⬆ Import UOM from JSS Excel'}
+        <input type="file" accept=".xlsx,.xls,.csv" hidden disabled={busy} aria-label="Import JSS UOM Excel" onChange={onFile} />
+      </label>
     </div>
   );
 }

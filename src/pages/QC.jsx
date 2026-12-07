@@ -1,3 +1,4 @@
+import { invoiceUnitFor } from '../lib/jssUom.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useData } from '../data.jsx';
 import { num, today } from '../lib/format.js';
@@ -363,6 +364,8 @@ export default function QC() {
       width: parseFloat(form.width) || '',
       height: parseFloat(form.height) || '',
       gusset: String(form.gusset).trim(),
+      // 07.12: the unit the job is invoiced in
+      ...(String(form.uom || '').trim() ? { uom: String(form.uom).trim() } : {}),
       ...(String(form.qcRemarks || '').trim() ? { qcRemarks: String(form.qcRemarks).trim() } : {}),
       dispatchForm,
       status: form.status,
@@ -432,14 +435,14 @@ export default function QC() {
     if (!jss.length) { setMsg({ type: 'r', text: 'No JSS data to export.' }); return; }
     // Issues 2.0: Machine Run On + Print Loc deleted from the JSS completely.
     const header = ['Spec', 'Job Type', 'Group', 'Customer', 'Sub Brand', 'Job Name', 'MIC', 'GSM',
-      'Material', 'Film Width', 'Ups', 'Width', 'Height', 'Gusset', 'Dispatch Form', 'Status',
+      'Material', 'Film Width', 'Ups', 'Width', 'Height', 'Gusset', 'Dispatch Form', 'UOM', 'Status',
       // 17.11: the CSA report's details, in the JSS report too
       'Specifications', 'QC Remarks', 'Plant Comments'];
     const rows = jss.map((j) => {
       // Group: the spec's stored group if set, else derived from the customer list.
       const grp = specGroup(j, customers) || j.group || '';
       return [j.spec, j.jobType, grp, j.customer, j.subBrand, j.jobName, j.mic,
-        j.gsm, j.material, j.filmWidth, j.ups, j.width, j.height, j.gusset, j.dispatchForm, j.status,
+        j.gsm, j.material, j.filmWidth, j.ups, j.width, j.height, j.gusset, j.dispatchForm, invoiceUnitFor(j, { jss, sales }), j.status,
         ...(() => { const r = jssReport({ sales, spec: j, machines }); return [jssSpecText(r), r.qcRemarks, r.plantComments]; })()]
         .map((v) => (v == null ? '' : v));
     });
