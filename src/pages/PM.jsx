@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../data.jsx';
 import { balance, num } from '../lib/calc.js';
 import { findSpecForRow } from '../lib/master.js';
+import { structureText } from '../lib/jssSpec.js';
 import { dash, today } from '../lib/format.js';
 import { exportAOA } from '../lib/xlsx.js';
 import CsaPanel from '../components/CsaPanel.jsx';
@@ -37,6 +38,7 @@ export default function PM() {
   const { mods, save } = useData();
   const [q, setQ] = useState('');
   const [specFil, setSpecFil] = useState('');
+  const [sheetFil, setSheetFil] = useState('');   // 08.12: '' | 'SF' | 'OT'
   // BOM calculations 24.09 §16: "In PM login, there should be filters on customer
   // name, group name, and location on top."
   const [groupFil, setGroupFil] = useState('');
@@ -79,7 +81,8 @@ export default function PM() {
           group: custGroupOf(r.customer, mods.customers) || '',
           dispLoc: r.dispLoc || '', poQty: num(r.poQty), disp, bal,
           prodStatus: ps[r.so] || 'Ready', stage: r.stage || '',
-          substrate: j ? (j.material || '') : '', filmWidth: j ? (j.filmWidth || '') : '',
+          // 08.12: "CC PET . 12 Mic . 495 mm + LDPE-NATURAL . 40 Mic . 510 mm"
+          substrate: j ? (structureText(j) || j.material || '') : '', filmWidth: j ? (j.filmWidth || '') : '',
           thickness: j ? (j.mic || '') : '', gsm: j ? (j.gsm || '') : '',
           pouchW: j ? (j.width || '') : '', pouchH: j ? (j.height || '') : '',
           printDate: pm.printDate || '', printedKg, printedMt, totalKg, totalMt, mtPerKg, comment: pm.comment || '',
@@ -110,11 +113,12 @@ export default function PM() {
     if (custFil) list = list.filter((r) => r.customer === custFil);
     if (locFil) list = list.filter((r) => r.dispLoc === locFil);
     if (specFil) list = list.filter((r) => String(r.spec || '') === specFil);
+    if (sheetFil) list = list.filter((r) => r.sheet === sheetFil);   // 08.12: Stay Fresh / Others OAB
     const s = q.trim().toLowerCase();
     if (s) list = list.filter((r) => [r.so, r.customer, r.spec, r.sku, r.dispLoc].some((v) => String(v || '').toLowerCase().includes(s)));
     return list;
-  }, [rows, q, specFil, groupFil, custFil, locFil]);
-  const filterOn = !!(groupFil || custFil || locFil || specFil || q.trim());
+  }, [rows, q, specFil, groupFil, custFil, locFil, sheetFil]);
+  const filterOn = !!(groupFil || custFil || locFil || specFil || sheetFil || q.trim());
   // a filter that no longer has its value in the narrowed list clears itself
   useEffect(() => { if (custFil && !custOptions.includes(custFil)) setCustFil(''); }, [custOptions, custFil]);
   useEffect(() => { if (locFil && !locOptions.includes(locFil)) setLocFil(''); }, [locOptions, locFil]);
@@ -153,7 +157,7 @@ export default function PM() {
     const routes = out.length ? await loadRoutes() : {};
     if (!out.length) { flash('Nothing to export — no rows match the filters.', 'y'); return; }
     const header = ['SO', 'Sheet', 'Spec', 'Customer', 'SKU', 'Disp Loc', 'PO Qty', 'Dispatched', 'Balance',
-      'Prod Status', 'Stage', 'Substrate', 'Film Width', 'Thickness', 'GSM', 'Pouch Width', 'Pouch Height',
+      'Prod Status', 'Stage', 'Structure', 'Film Width', 'Thickness', 'GSM', 'Pouch Width', 'Pouch Height',
       'Total Kg', 'Total Mt', 'Print Date', 'Printed Kg', 'Printed Mt', 'Print Bal Kg', 'Print Bal Mt', 'Plant Comments',
       // 19.11: the same sale-order columns as the OAB download
       ...SO_EXPORT_COLUMNS];
@@ -237,6 +241,11 @@ export default function PM() {
       <div className="pg-sub">Printed quantity vs. total order weight/metres for every open sale order, across both sheets.</div>
 
       <div className="fbar">
+        <select value={sheetFil} onChange={(e) => setSheetFil(e.target.value)} aria-label="Filter by OAB">
+          <option value="">Both OABs</option>
+          <option value="SF">Stay Fresh OAB</option>
+          <option value="OT">Others OAB</option>
+        </select>
         <select value={specFil} onChange={(e) => setSpecFil(e.target.value)} aria-label="Filter by spec">
           <option value="">All Specs</option>
           {specOptions.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
@@ -269,7 +278,7 @@ export default function PM() {
             <tr>
               <th>SO</th><th>Sheet</th><th>Spec</th><th>Customer</th><th>SKU</th><th>Disp Loc</th>
               <th style={rt}>PO Qty</th><th style={rt}>Dispatched</th><th style={rt}>Balance</th><th style={{ textAlign: 'center' }}>Status / Stage</th>
-              <th>Substrate</th><th style={rt}>Film W</th><th style={rt}>Thick (mic)</th><th style={rt}>GSM</th>
+              <th style={{ minWidth: 240 }}>Structure</th><th style={rt}>GSM</th>
               <th style={rt}>Pouch W</th><th style={rt}>Pouch H</th>
               <th style={rt}>Total Kg</th><th style={rt}>Total Mt</th>
               <th style={{ width: 130 }}>Print Date</th><th style={{ width: 84 }}>Printed Kg</th><th style={rt}>Printed Mt</th>
@@ -279,7 +288,7 @@ export default function PM() {
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr><td colSpan={24} style={{ textAlign: 'center', padding: 28, color: 'var(--i3)' }}>No open SOs</td></tr>
+              <tr><td colSpan={22} style={{ textAlign: 'center', padding: 28, color: 'var(--i3)' }}>No open SOs</td></tr>
             ) : filtered.map((r) => {
               const e = edits[r.so] || {};
               // Not-Ready rows (any prod status other than "Ready") are flagged red.
@@ -304,8 +313,6 @@ export default function PM() {
                     {nr ? <span style={{ color: '#C0392B', fontWeight: 700 }}>{r.prodStatus}</span> : (r.stage || '-')}
                   </td>
                   <td style={{ color: 'var(--i2)', fontSize: 11 }}>{r.substrate || '-'}</td>
-                  <td style={rt}>{r.filmWidth || '-'}</td>
-                  <td style={rt}>{r.thickness || '-'}</td>
                   <td style={rt}>{r.gsm || '-'}</td>
                   <td style={rt}>{r.pouchW || '-'}</td>
                   <td style={rt}>{r.pouchH || '-'}</td>

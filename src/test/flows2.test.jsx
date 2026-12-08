@@ -66,7 +66,7 @@ describe('QC — add spec flow', () => {
     await user.selectOptions(await screen.findByLabelText('Primary Material'), 'BOPP');
     await user.selectOptions(screen.getByLabelText('Primary Speciality'), 'PLAIN');
     await user.selectOptions(screen.getByLabelText('Primary Micron'), '50');
-    await user.selectOptions(screen.getByLabelText('Film Width (mm)'), '700');
+    await user.selectOptions(screen.getByLabelText('Primary Film Width'), '700');
     await user.click(screen.getByRole('button', { name: /Add Spec/ }));
 
     await waitFor(() => expect(saved.some((s) => s.id === 2)).toBe(true));

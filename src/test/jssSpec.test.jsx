@@ -200,7 +200,7 @@ describe('microns — normalised, read from the name, and never an empty list', 
     expect(screen.getByText(/showing every LDPE - NATURAL micron/)).toBeInTheDocument();
     await user.selectOptions(mic, '50');
     // the width list is not emptied by a micron no GUSSET item carries
-    expect([...screen.getByLabelText('Film Width (mm)').options].map((o) => o.value)).toContain('450');
+    expect([...screen.getByLabelText('Primary Film Width').options].map((o) => o.value)).toContain('450');
   });
 });
 
@@ -242,7 +242,7 @@ describe('QC — the spec form types nothing but the job name', () => {
     expect(screen.getByText(/Others OAB · laminate/)).toBeInTheDocument();
   });
 
-  it('narrows speciality, micron and film width — and says which width a layer is missing', async () => {
+  it('narrows speciality, micron and each substrate\'s own film width (08.12)', async () => {
     const user = userEvent.setup();
     renderApp(<QC />, { modules: { jss, customers, masterItems: ITEMS }, role: 'qc' });
     await screen.findByText(/Add New Spec/);
@@ -252,13 +252,14 @@ describe('QC — the spec form types nothing but the job name', () => {
     await user.selectOptions(screen.getByLabelText('Primary Speciality'), 'PLAIN');
     expect([...screen.getByLabelText('Primary Micron').options].map((o) => o.value)).toEqual(['', '12']);
 
-    // width: CC PET alone has 600
-    expect([...screen.getByLabelText('Film Width (mm)').options].map((o) => o.value)).toContain('600');
-    // add LDPE - NATURAL, which has no 600 — the width goes away and is explained
+    // 08.12: each substrate picks its own width, from the widths stocked for it
+    expect([...screen.getByLabelText('Primary Film Width').options].map((o) => o.value)).toEqual(['', '600']);
+    expect(screen.getByLabelText('Secondary Film Width')).toBeDisabled();
     await user.selectOptions(screen.getByLabelText('Secondary Material'), 'LDPE - NATURAL');
-    const warn = await screen.findByLabelText('Film width not in every layer');
-    expect(warn).toHaveTextContent('600 mm (missing in LDPE - NATURAL)');
-    expect([...screen.getByLabelText('Film Width (mm)').options].map((o) => o.value)).not.toContain('600');
+    expect([...screen.getByLabelText('Secondary Film Width').options].map((o) => o.value)).toEqual(['', '700']);
+    // the job's film width follows the primary substrate's
+    await user.selectOptions(screen.getByLabelText('Primary Film Width'), '600');
+    expect(screen.getByLabelText('Film Width (mm)')).toHaveValue('600');
   });
 
   it('saves the layers, the composed material and the gusset panels', async () => {
@@ -272,7 +273,8 @@ describe('QC — the spec form types nothing but the job name', () => {
     await user.selectOptions(await screen.findByLabelText('Primary Material'), 'CC PET');
     await user.selectOptions(screen.getByLabelText('Primary Micron'), '15');
     await user.selectOptions(screen.getByLabelText('Secondary Material'), 'LDPE - NATURAL');
-    await user.selectOptions(screen.getByLabelText('Film Width (mm)'), '700');
+    await user.selectOptions(screen.getByLabelText('Primary Film Width'), '700');
+    await user.selectOptions(screen.getByLabelText('Secondary Film Width'), '700');
     await user.type(screen.getByLabelText('Gusset A'), '20');
     await user.type(screen.getByLabelText('Gusset B'), '20');
     await user.click(screen.getByRole('button', { name: /Add Spec/ }));
@@ -286,6 +288,7 @@ describe('QC — the spec form types nothing but the job name', () => {
       customer: 'Just Coco', jobName: 'Coconut water sleeve', jobType: 'Lami Pouch',
       material: 'CC PET + LDPE - NATURAL', material1: 'CC PET', microns1: '15', material2: 'LDPE - NATURAL',
       mic: '15', filmWidth: 700, gusset: '20+20',
+      filmWidth1: '700', filmWidth2: '700',   // 08.12: per substrate
     });
   });
 

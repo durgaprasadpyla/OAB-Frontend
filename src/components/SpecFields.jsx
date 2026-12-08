@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { useApi } from '../lib/useApi.js';
 import { custsInGroup } from '../lib/master.js';
 import {
-  blankLayer, filmWidthOptions, isLaminateJobType, layerCountFor, materialOptions,
+  blankLayer, isLaminateJobType, widthsForLayer, layerCountFor, materialOptions,
   micronChoices, micronChoiceHint, specialtyOptions, structureFromLayers, gussetParts, gussetJoin,
   isStayFreshJobType,
 } from '../lib/jssSpec.js';
@@ -76,7 +76,12 @@ export default function SpecFields({
 
   const set = (patch) => onChange(patch);
   const layers = form.layers && form.layers.length === 3 ? form.layers : [blankLayer(), blankLayer(), blankLayer()];
-  const setLayer = (i, patch) => set({ layers: layers.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const setLayer = (i, patch) => set({
+    layers: layers.map((l, j) => (j === i ? { ...l, ...patch } : l)),
+    // the job's film width follows the primary substrate's (cleared with its material)
+    ...(i === 0 && 'width' in patch ? { filmWidth: patch.width } : {}),
+  });
+  const setLayerWidth = (i, w) => setLayer(i, { width: w });
 
   const groups = useMemo(() => {
     const out = new Set();
@@ -128,8 +133,6 @@ export default function SpecFields({
   }, [laminate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const materials = useMemo(() => materialOptions(items), [items]);
-  const width = useMemo(() => filmWidthOptions(items, layers.slice(0, layerN)), [items, layers, layerN]);
-  const missingWidths = width.partial;
   const structure = structureFromLayers(layers.slice(0, layerN));
   const g = gussetParts(form.gusset);
 
@@ -196,7 +199,7 @@ export default function SpecFields({
           <div className="g4" key={i}>
             <Pick label={`${layerLabel[i]} Material`} value={l.material} options={materials} required={i === 0}
               ariaLabel={`${layerLabel[i]} Material`}
-              onChange={(e) => setLayer(i, { material: val(e), specialty: '', microns: '' })} />
+              onChange={(e) => setLayer(i, { material: val(e), specialty: '', microns: '', width: '' })} />
             <Pick label={`${layerLabel[i]} Speciality`} value={l.specialty} options={specialties}
               ariaLabel={`${layerLabel[i]} Speciality`} disabled={!l.material}
               placeholder={l.material && specialties.length === 0 ? '— none recorded —' : '— select —'}
@@ -206,18 +209,24 @@ export default function SpecFields({
               placeholder={l.material && microns.length === 0 ? '— no micron in the Item Master —' : '— select —'}
               hint={l.material && mc.basis !== 'item' ? micronChoiceHint(mc.basis, l.material, l.specialty) : ''}
               onChange={(e) => setLayer(i, { microns: val(e) })} />
-            <div className="fg" />
+            {/* 08.12: each substrate's own film width, from the widths stocked for it */}
+            {(() => {
+              const ws = widthsForLayer(items, l);
+              return (
+                <Pick label={`${layerLabel[i]} Film Width (mm)`} value={l.width} options={ws} required={i === 0}
+                  ariaLabel={`${layerLabel[i]} Film Width`} disabled={!l.material}
+                  placeholder={l.material ? (ws.length ? '— select —' : '— no width stocked —') : '— pick the material first —'}
+                  onChange={(e) => setLayerWidth(i, val(e))} />
+              );
+            })()}
           </div>
         );
       })}
 
       <div className="g4">
-        <Pick label="Film Width (mm)" value={form.filmWidth} options={width.widths} required
-          onChange={(e) => set({ filmWidth: val(e) })}
-          placeholder={layers[0].material
-            ? (width.widths.length ? '— select —' : '— no width stocked in every layer —')
-            : '— pick the primary material first —'}
-          hint={width.widths.length ? 'Widths stocked in every layer of this structure.' : ''} />
+        <Fg label="Film Width (mm)" hint="The primary substrate's film width — set above.">
+          <input value={form.filmWidth ?? ''} readOnly aria-label="Film Width (mm)" style={{ background: 'var(--bg)' }} />
+        </Fg>
         <Num label="Ups" value={form.ups} onChange={(e) => set({ ups: val(e) })} />
         {/* Issues 26.10: left blank, the spec takes the Specifications sheet's total GSM */}
         <Num label="GSM" value={form.gsm} onChange={(e) => set({ gsm: val(e) })}
@@ -226,14 +235,6 @@ export default function SpecFields({
         <div className="fg" />
       </div>
 
-      {missingWidths.length > 0 && (
-        <div className="al al-y" style={{ fontSize: 11 }} aria-label="Film width not in every layer">
-          <strong>These widths are stocked for some layers but not all</strong> — ask the Super Admin to add the
-          missing item to the Item Master before specifying the job:{' '}
-          {missingWidths.slice(0, 6).map((w) => `${w.width} mm (missing in ${w.missing.join(', ')})`).join('; ')}
-          {missingWidths.length > 6 ? ' …' : ''}
-        </div>
-      )}
 
       <div className="g4">
         <Num label="SKU Width (mm)" value={form.width} onChange={(e) => set({ width: val(e) })} />

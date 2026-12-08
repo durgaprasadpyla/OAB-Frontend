@@ -187,7 +187,8 @@ export function micronChoiceHint(basis, material, specialty) {
 }
 
 /** One layer of a spec, as the form holds it. */
-export const blankLayer = () => ({ material: '', specialty: '', microns: '' });
+// 08.12: each substrate carries its own film width (primary 450, secondary 465, third 480)
+export const blankLayer = () => ({ material: '', specialty: '', microns: '', width: '' });
 
 /** The layers that are actually filled in, in order. */
 export function filledLayers(layers) {
@@ -254,8 +255,19 @@ export function materialFromLayers(layers) {
 /** The structure with its microns, for the screens that show the build-up. */
 export function structureFromLayers(layers) {
   return filledLayers(layers)
-    .map((l) => [s(l.material), s(l.specialty), s(l.microns) ? s(l.microns) + ' mic' : ''].filter(Boolean).join(' · '))
+    .map((l) => [s(l.material), s(l.specialty), s(l.microns) ? s(l.microns) + ' mic' : '', s(l.width) ? s(l.width) + ' mm' : ''].filter(Boolean).join(' · '))
     .join('  +  ');
+}
+
+/**
+ * 08.12 (PM login): the structure the way the plant reads it —
+ * "CC PET . 12 Mic . 495 mm + LDPE-NATURAL . 40 Mic . 510 mm". A spec saved before the
+ * per-substrate widths carries the job's film width on its primary substrate only.
+ */
+export function structureText(spec) {
+  return filledLayers(layersOfSpec(spec))
+    .map((l) => [s(l.material), s(l.microns) ? `${s(l.microns)} Mic` : '', s(l.width) ? `${s(l.width)} mm` : ''].filter(Boolean).join(' . '))
+    .join(' + ');
 }
 
 /** The layers back out of a saved spec, for editing one that already exists. */
@@ -272,8 +284,11 @@ export function layersOfSpec(spec) {
     material: s(spec && spec[`material${i}`]),
     specialty: s(spec && spec[`specialty${i}`]),
     microns: mic(spec && spec[`microns${i}`]),
+    width: s(spec && spec[`filmWidth${i}`]),
   });
   const out = [at(1), at(2), at(3)];
+  // before 08.12 the job had one film width — it is the primary substrate's
+  if (!out[0].width && s(spec && spec.filmWidth)) out[0].width = s(spec.filmWidth);
   // A spec saved before the layers existed carries only the composed string; its
   // first layer is that text, so the form opens on what the spec actually says.
   if (!out[0].material) {
@@ -290,12 +305,15 @@ export function layerFields(layers) {
     out[`material${i + 1}`] = s(l.material);
     out[`specialty${i + 1}`] = s(l.specialty);
     out[`microns${i + 1}`] = s(l.microns);
+    out[`filmWidth${i + 1}`] = s(l.width);   // 08.12: per substrate
   });
   out.material = materialFromLayers(layers);
   out.structure = structureFromLayers(layers);
   // MIC has always been the spec's thickness; the primary layer's micron is it.
   const primary = (layers || [])[0] || blankLayer();
   if (s(primary.microns)) out.mic = s(primary.microns);
+  // the job's film width (metres, kg, planning) is the primary substrate's
+  if (s(primary.width)) out.filmWidth = Number(primary.width) || s(primary.width);
   return out;
 }
 
