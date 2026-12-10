@@ -127,6 +127,38 @@ describe('BloomFlex V6 — Operations workspace', () => {
     expect(screen.getByRole('button', { name: 'Submit for approval' })).toBeTruthy();
   });
 
+  it('10.12: whoever submitted a tab does not see Approve on it — someone else approves', async () => {
+    installFetch({ '/api/v6/me': { user: 'qc1', role: 'plan', permissions: ['JSS_PREPARE', 'JSS_APPROVE_BOM'] } });
+    renderAt('/ops/jss');
+    fireEvent.click(await screen.findByRole('tab', { name: /3 · BOM/ }));
+    expect(await screen.findByText('BOPP film')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '✓ Approve this tab' })).toBeNull();
+    expect(screen.getByText(/waiting for someone else with approval rights/)).toBeTruthy();
+  });
+
+  it('10.12: BOM rules are saved on their own — the quantities are not re-sent', async () => {
+    installFetch({ '/api/v6/jss/A1339/bom-rules': () => res({ spec: 'A1339', lines: 1 }) });
+    renderAt('/ops/jss');
+    fireEvent.click(await screen.findByRole('tab', { name: /3 · BOM/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '✎ Edit conversion & consumption rules' }));
+    fireEvent.change(screen.getByLabelText('Consumption rule FILM'), { target: { value: 'PER_METRE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save BOM rules' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/v6/jss/A1339/bom-rules')).toBe(true));
+    const body = calls.find((c) => c.url === '/api/v6/jss/A1339/bom-rules').body;
+    expect(body.lines[0].consumptionRule).toBe('PER_METRE');
+    expect(body.lines[0].qtyPerBase).toBeUndefined();
+    expect(calls.some((c) => c.method === 'PUT' && c.url.startsWith('/api/bom/'))).toBe(false);
+  });
+
+  it('10.12: tab 4 says what the machine data sheet is, and that a DRAFT template blocks only its approval', async () => {
+    installFetch({ '/api/v6/jss/A1339/mds': { spec: 'A1339', operations: [{ seq: 1, departmentName: 'Printing', operationKey: 'PRINTING',
+      machines: [{ machineId: 9, machineCode: 'PR1', template: { ...TEMPLATE, approvalStatus: 'DRAFT' }, values: null }] }] } });
+    renderAt('/ops/jss');
+    fireEvent.click(await screen.findByRole('tab', { name: /4 · Machine Data Sheet/ }));
+    expect(await screen.findByText('What is the Machine Data Sheet?')).toBeTruthy();
+    expect(await screen.findByText(/still a/)).toBeTruthy();
+  });
+
   it('JSS tab 4 lays the machine data sheet out by the machine template (8 CI Flexo stations)', async () => {
     renderAt('/ops/jss');
     fireEvent.click(await screen.findByRole('tab', { name: /4 · Machine Data Sheet/ }));

@@ -15,7 +15,10 @@ const post = (path, body, key) => api(path, { method: 'POST', body: body || {}, 
 const put = (path, body) => api(path, { method: 'PUT', body: body || {} });
 
 export const v6 = {
-  me: () => api('/api/v6/me'),
+  // 10.12: a Super Admin "viewing as" a login is shown THAT login's buttons (the server
+  // honours `as` for the Super Admin only; every action is still checked there).
+  me: () => { const as = viewingAs(); return api('/api/v6/me' + (as ? `?as=${enc(as)}` : '')); },
+  saveBomRules: (spec, lines) => put(`/api/v6/jss/${enc(spec)}/bom-rules`, { lines }),
   permissions: () => api('/api/v6/permissions'),
   setPermission: (key, roles) => put(`/api/v6/permissions/${enc(key)}`, { roles }),
 
@@ -151,13 +154,16 @@ export const PAGES = [
 export const pagesFor = (role) => PAGES.filter((p) => !p.roles || p.roles.includes(role));
 
 /** The signed-in user's V6 permission keys (from the server's configurable permissions). */
-let permCache = null;
+// Keyed by the role being viewed as, so switching "view as" never shows a stale list.
+const permCache = {};
+function viewingAs() { try { return sessionStorage.getItem('blm_view_as') || ''; } catch { return ''; } }
 export function usePerms() {
-  const [perms, setPerms] = useState(permCache || []);
+  const as = viewingAs();
+  const [perms, setPerms] = useState(permCache[as] || []);
   useEffect(() => {
     let live = true;
-    v6.me().then((m) => { permCache = (m && m.permissions) || []; if (live) setPerms(permCache); }).catch(() => {});
+    v6.me().then((m) => { permCache[as] = (m && m.permissions) || []; if (live) setPerms(permCache[as]); }).catch(() => {});
     return () => { live = false; };
-  }, []);
+  }, [as]);
   return { can: (k) => perms.includes(k), perms };
 }

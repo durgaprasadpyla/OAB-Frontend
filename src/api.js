@@ -463,6 +463,13 @@ export const storesApi = {
   // Super Admin's move of that stock onto the code that replaced them.
   withdrawn: () => api('/api/stores/withdrawn'),
   moveUnits: (itemId, toItemId) => api('/api/stores/items/' + encodeURIComponent(itemId) + '/move-units', { method: 'POST', body: { toItemId } }),
+  // 10.12: the Super Admin deletes an item code from Stock on Hand — what it touches,
+  // the delete itself (its stock moved onto another code or written off), and the
+  // write-off of an item already deleted from the Item Master.
+  itemUsage: (itemId) => api('/api/stores/items/' + encodeURIComponent(itemId) + '/usage'),
+  deleteItem: (itemId, { moveTo, writeOff } = {}) => api('/api/stores/items/' + encodeURIComponent(itemId)
+    + (moveTo ? '?moveTo=' + encodeURIComponent(moveTo) : writeOff ? '?writeOff=true' : ''), { method: 'DELETE' }),
+  writeOff: (itemId) => api('/api/stores/items/' + encodeURIComponent(itemId) + '/write-off', { method: 'POST' }),
 };
 
 // Issues 6 §18-§37: Sales History (Super Admin). The current month is read live

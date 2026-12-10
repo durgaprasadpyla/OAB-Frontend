@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useData } from '../data.jsx';
 import { useAuth } from '../auth.jsx';
 import { masterApi, purchaseApi } from '../api.js';
@@ -181,14 +181,31 @@ export default function PDashboard() {
 // loader never sees a new one.
 function StockOnHandTab() {
   const [msg, setMsg] = useState(null);
+  const { role } = useAuth() || {};
+  const { mods, save } = useData();
   const flash = useMemo(() => (t, text) => {
     setMsg({ t, text });
-    if (t === 'g') setTimeout(() => setMsg(null), 4000);
+    if (t === 'g') setTimeout(() => setMsg(null), 6000);
   }, []);
+  // 10.12: "as a super admin I should be able to delete them." The code leaves the Item
+  // Master (and its supplier mappings) exactly as the Item Master's own delete does —
+  // otherwise the item catch-up would bring it straight back to life.
+  const purchaseRef = React.useRef(mods.purchase);
+  purchaseRef.current = mods.purchase;
+  const removeFromMaster = React.useCallback(async (code) => {
+    const purchase = purchaseRef.current || {};
+    const key = String(code || '').trim().toLowerCase();
+    const extra = arr(purchase.itemsExtra);
+    const nextExtra = extra.filter((r) => String(r.itemCode || '').trim().toLowerCase() !== key);
+    const { rows: nextAsl, removed } = removeItemFromAsl(arr(purchase.asl), code);
+    if (nextExtra.length === extra.length && !removed) return;   // not in the Item Master (imported directly)
+    await save('purchase', { ...purchase, itemsExtra: nextExtra, asl: nextAsl });
+  }, [save]);
+  const manage = role === 'superadmin';
   return (
     <>
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
-      <OnHand readOnly flash={flash} />
+      <OnHand readOnly manage={manage} removeFromMaster={manage ? removeFromMaster : undefined} flash={flash} />
     </>
   );
 }

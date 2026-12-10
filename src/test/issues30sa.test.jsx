@@ -77,14 +77,58 @@ describe('P Dashboard — Stock on Hand sits next to the Item Master', () => {
       expect(screen.queryByText(/Set MSL from 3-month average/)).toBeNull();
       expect(screen.getByText(/read here as it stands; MSL and dispositions are set by Stores/)).toBeInTheDocument();
       if (role === 'superadmin') {
-        // the withdrawn-stock warning stays, the move does not
+        // 10.12: "there is no action which I can do on those" — the Super Admin now moves
+        // or writes off the withdrawn stock right here, and can delete item codes
         expect(await screen.findByLabelText('Withdrawn items holding stock')).toBeInTheDocument();
         expect(screen.getByText('BLM360')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Move BLM360 stock' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Write off BLM360 stock' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Delete BLM306' })).toBeInTheDocument();
+      } else {
+        expect(screen.queryByRole('button', { name: /Move .* stock/ })).toBeNull();
+        expect(screen.queryByLabelText(/Move .* stock onto/)).toBeNull();
+        expect(screen.queryByRole('button', { name: /Delete BLM/ })).toBeNull();
       }
-      expect(screen.queryByRole('button', { name: /Move .* stock/ })).toBeNull();
-      expect(screen.queryByLabelText(/Move .* stock onto/)).toBeNull();
       expect(storesCalls.every((c) => c.method === 'GET')).toBe(true);
     });
+  });
+
+  it('10.12: deleting an item code with stock asks where the stock goes, then removes it from the Item Master too', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('blm_token', 't');
+    localStorage.setItem('blm_user', 'superadmin');
+    localStorage.setItem('blm_role', 'superadmin');
+    const twin = { ...ON_HAND[0], id: 307, code: 'BLM307', name: '700 MM (right)' };
+    const saved = installFetch({ purchase: { asl: [{ company: 'Cosmo', itemCode: 'BLM306' }, { company: 'Cosmo', itemCode: 'BLM307' }],
+      pos: [], priceHistory: [], counter: 0, itemsExtra: [{ itemCode: 'BLM306' }, { itemCode: 'BLM307' }] } }, { role: 'superadmin', user: 'superadmin' });
+    const base = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      const method = (opts.method || 'GET').toUpperCase();
+      if (u.includes('/api/stores/')) {
+        calls.push({ u, method });
+        if (u.includes('/api/stores/on-hand')) return res([ON_HAND[0], twin]);
+        if (u.includes('/usage')) return res({ id: 306, code: 'BLM306', closingStock: 194.92, unitCount: 1, bomSpecs: ['A1346'] });
+        if (method === 'DELETE') return res({ code: 'BLM306', deleted: true, moved: { from: 'BLM306', to: 'BLM307', units: 1 } });
+        return res([]);
+      }
+      return base(url, opts);
+    };
+    render(<MemoryRouter><AuthProvider><DataProvider><PDashboard /></DataProvider></AuthProvider></MemoryRouter>);
+    await user.click(await screen.findByText('📦 Stock on Hand'));
+    await user.click(await screen.findByRole('button', { name: 'Delete BLM306' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Delete BLM306' });
+    expect(within(dlg).getByText(/A1346/)).toBeInTheDocument();
+    const go = within(dlg).getByRole('button', { name: 'Delete BLM306' });
+    expect(go).toBeDisabled();                       // nothing happens until a target is picked
+    await user.selectOptions(within(dlg).getByLabelText('Move BLM306 stock onto'), '307');
+    await user.click(go);
+    await screen.findByText(/Deleted BLM306\. 1 roll\(s\) moved onto BLM307/);
+    expect(calls.find((c) => c.method === 'DELETE').u).toContain('/api/stores/items/306?moveTo=307');
+    const purchase = saved.filter((x) => x.key === 'purchase').pop().data;
+    expect(purchase.itemsExtra.map((r) => r.itemCode)).toEqual(['BLM307']);
+    expect(purchase.asl.map((r) => r.itemCode)).toEqual(['BLM307']);
   });
 
   it('the Item Master tab is the item master only — the board is no longer tucked under it', async () => {

@@ -129,7 +129,11 @@ export function isKgUom(u) {
 // on it and every caller passes an inline lambda — a fresh `flash` on each render
 // would rebuild `load`, re-fire its effect, set state, and fetch the whole board
 // again, for ever.
-export function OnHand({ flash: flashProp, readOnly = false }) {
+// `manage` (10.12): the Super Admin's own Stock on Hand on the P Dashboard. MSL stays
+// read-only there, but item codes can be deleted and the stock of deleted codes moved
+// or written off. `removeFromMaster(code)` takes the code out of the Item Master too,
+// so the item catch-up does not bring it back.
+export function OnHand({ flash: flashProp, readOnly = false, manage = false, removeFromMaster }) {
   const flashRef = useRef(flashProp);
   flashRef.current = flashProp;
   const flash = useCallback((t, text) => {
@@ -145,7 +149,9 @@ export function OnHand({ flash: flashProp, readOnly = false }) {
   const [withdrawn, setWithdrawn] = useState([]);
   const [moveTo, setMoveTo] = useState({});   // withdrawn itemId → target itemId
   // Moving that stock is a write: only on the Super Admin's own, writable board.
-  const canMove = role === 'superadmin' && !readOnly;
+  const canMove = role === 'superadmin' && (!readOnly || manage);
+  const canDelete = role === 'superadmin' && manage;
+  const [delOf, setDelOf] = useState(null);   // { row, usage } while the delete dialog is open
   const [q, setQ] = useState('');
   const [fMat, setFMat] = useState('');
   const [fSub, setFSub] = useState('');
@@ -203,6 +209,48 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
     try {
       const r = await storesApi.moveUnits(w.id, Number(to));
       flash('g', `Moved ${r.units} roll(s) of ${r.from} onto ${r.to}.`);
+      await load();
+    } catch (e) { flash('r', e.message); }
+  }
+
+  async function writeOffStock(w) {
+    if (!window.confirm(`Write off ALL remaining stock of ${w.code} — ${qty(w.closingStock)} ${w.uom || ''} in ${w.unitCount} roll(s)?
+
+Use this only when the stock was booked under a wrong code and is not real. The rolls stay on record with nothing left, any allocation on them is released, and the write-off is logged.
+This cannot be undone.`)) return;
+    try {
+      const r = await storesApi.writeOff(w.id);
+      flash('g', `Wrote off ${qty(r.qty)} ${w.uom || ''} (${r.units} roll(s)) of ${r.code}.`);
+      await load();
+    } catch (e) { flash('r', e.message); }
+  }
+
+  // 10.12: "if the material is still there, then it should ask me to move it to any
+  // other item code. Or it should prompt me: Do you really want to delete?"
+  async function askDelete(r) {
+    let usage;
+    try { usage = await storesApi.itemUsage(r.id); } catch (e) { flash('r', e.message); return; }
+    const boms = (usage.bomSpecs || []);
+    const bomNote = boms.length ? `\n\nIt is on the BOM of ${boms.length} JSS: ${boms.slice(0, 12).join(', ')}${boms.length > 12 ? ' …' : ''}. Those BOM lines will need a live item code.` : '';
+    if (num(usage.unitCount) > 0) { setDelOf({ row: r, usage }); return; }
+    if (!window.confirm(`Do you really want to delete ${r.code} — ${r.name || ''}?
+
+It has no stock. It is removed from the Item Master and stops being offered anywhere.${bomNote}`)) return;
+    await doDelete(r, {});
+  }
+
+  async function doDelete(r, how) {
+    try {
+      const res = await storesApi.deleteItem(r.id, how);
+      let tail = '';
+      if (removeFromMaster) {
+        try { await removeFromMaster(r.code); } catch (e) { tail = ` (The Item Master entry could not be removed: ${e.message} — delete ${r.code} there as well.)`; }
+      }
+      const moved = res.moved ? ` ${res.moved.units} roll(s) moved onto ${res.moved.to}.` : '';
+      const wo = res.writtenOff ? ` ${qty(res.writtenOff.qty)} ${r.uom || ''} written off.` : '';
+      flash(tail ? 'r' : 'g', `Deleted ${r.code}.${moved}${wo}${tail}`);
+      setDelOf(null);
+      if (open === r.id) setOpen(null);
       await load();
     } catch (e) { flash('r', e.message); }
   }
@@ -426,6 +474,7 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
       <div className="pg-sub" style={{ marginTop: 0 }}>
         Closing stock is the sum of the rolls / cans actually in the racks — click a row to see them, their location and their status.
         {readOnly ? ' This is the Stores login\u2019s board, read here as it stands; MSL and dispositions are set by Stores.' : ' MSL can be typed per item, or set for every item at once from the average of the last three months\u2019 consumption.'}
+        {canDelete ? ' \ud83d\uddd1 deletes an item code; one that still holds stock asks where that stock goes first.' : ''}
       </div>
       {/* BOM calculations 24.09 §18: "In the Raw Material on Hand tab in the PM login
           and in the Stores login, I do not want this warning to be there. Because the
@@ -438,10 +487,10 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
         <div className="al al-y" style={{ marginBottom: 6 }} aria-label="Withdrawn items holding stock">
           <b>{withdrawn.length} item{withdrawn.length === 1 ? '' : 's'} deleted from the Item Master still hold stock.</b>{' '}
           They are no longer offered anywhere in Stores and cannot be issued.
-          {canMove ? ' Move each one’s stock onto the item code that replaced it:' : ' Their stock is moved onto the replacing item code from the Stores screen.'}
+          {canMove ? ' Move each one’s stock onto the item code that replaced it — or, if that stock was never real, write it off:' : ' Their stock is moved onto the replacing item code from the Stores screen.'}
           <div className="tw" style={{ marginTop: 6 }}><table>
             <thead><tr><th>Item code</th><th>Description</th><th>Material</th><th style={{ textAlign: 'right' }}>Stock</th><th style={{ textAlign: 'right' }}>Rolls</th>
-              {canMove && <th style={{ minWidth: 260 }}>Move stock onto</th>}</tr></thead>
+              {canMove && <th style={{ minWidth: 330 }}>Move stock onto / write off</th>}</tr></thead>
             <tbody>
               {withdrawn.map((w) => {
                 const same = rows.filter((r) => String(r.materialType || '').trim().toLowerCase() === String(w.materialType || '').trim().toLowerCase()
@@ -462,6 +511,8 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
                             {same.map((r) => <option key={r.id} value={r.id}>{r.code} — {r.name}</option>)}
                           </select>
                           <button className="btn btn-s" onClick={() => moveStock(w)} aria-label={`Move ${w.code} stock`}>Move</button>
+                          <button className="btn btn-s" style={{ color: 'var(--red)' }} onClick={() => writeOffStock(w)} aria-label={`Write off ${w.code} stock`}
+                            title="The stock was booked under a wrong code and is not real">Write off</button>
                         </div>
                       </td>
                     )}
@@ -528,10 +579,11 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
             <th style={{ textAlign: 'right', width: 110 }}>MSL</th>
             <th style={{ textAlign: 'right', width: 110 }}>3-mo avg</th>
             <th style={{ textAlign: 'right' }}>Stock Value</th>
+            {canDelete && <th style={{ width: 40 }} aria-label="Delete" />}
           </tr></thead>
           <tbody>
             {visible.length === 0 ? (
-              <tr><td colSpan={15} style={{ textAlign: 'center', padding: 20, color: 'var(--i3)' }}>
+              <tr><td colSpan={canDelete ? 16 : 15} style={{ textAlign: 'center', padding: 20, color: 'var(--i3)' }}>
                 {rows.length ? 'No items match these filters' : 'No items yet — the Item Master (P Dashboard) feeds this list'}
               </td></tr>
             ) : visible.map((r) => (
@@ -559,10 +611,16 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
                     {sugg[r.id] && sugg[r.id].hasHistory ? qty(sugg[r.id].suggestedMsl) : <span style={{ color: 'var(--i3)' }}>—</span>}
                   </td>
                   <td style={{ textAlign: 'right', fontSize: 11 }}>{r.stockValue ? inr(Math.round(num(r.stockValue))) : '—'}</td>
+                  {canDelete && (
+                    <td style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                      <button className="btn btn-s" style={{ height: 24, padding: '0 8px', color: 'var(--red)' }} title={`Delete item code ${r.code}`}
+                        aria-label={`Delete ${r.code}`} onClick={() => askDelete(r)}>🗑</button>
+                    </td>
+                  )}
                 </tr>
                 {open === r.id && (
                   <tr>
-                    <td colSpan={15} style={{ background: 'var(--bg)', padding: '10px 16px' }}>
+                    <td colSpan={canDelete ? 16 : 15} style={{ background: 'var(--bg)', padding: '10px 16px' }}>
                       <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
                         Rolls / cans of {r.code} <span className="tag tgr">{units.length}</span>
                         <span className="pg-sub" style={{ display: 'inline', marginLeft: 8 }}>oldest first — issue in this order (FIFO)</span>
@@ -617,6 +675,7 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
         </table>
       </div>
       {traceOf && <UnitTraceModal unit={traceOf} onClose={() => setTraceOf(null)} flash={flash} />}
+      {delOf && <DeleteItemModal row={delOf.row} usage={delOf.usage} rows={rows} onClose={() => setDelOf(null)} onDelete={(how) => doDelete(delOf.row, how)} />}
       </div>
     </div>
   );
@@ -627,6 +686,58 @@ The rolls keep their stickers, GRN and history — only the item they belong to 
  * from, the issue line that roll went out on, the return slip that booked this one,
  * and the other rolls cut from the same parent. Both slips download from here.
  */
+/**
+ * 10.12: deleting an item code that still holds stock. The stock has to go somewhere:
+ * onto another live code of the same material and sub-group (a duplicate / wrongly
+ * entered code), or written off (it was never real). Nothing happens until one is picked.
+ */
+function DeleteItemModal({ row, usage, rows, onClose, onDelete }) {
+  const [how, setHow] = useState('move');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fam = (x) => `${String(x.materialType || '').trim().toLowerCase()}|${String(x.subGroup || '').trim().toLowerCase()}`;
+  const same = rows.filter((x) => x.id !== row.id && fam(x) === fam(row));
+  const boms = usage.bomSpecs || [];
+  const ok = how === 'writeOff' || !!to;
+  async function go() {
+    if (how === 'writeOff' && !window.confirm(`Write off ${qty(usage.closingStock)} ${row.uom || ''} of ${row.code} and delete the code?\n\nThis cannot be undone.`)) return;
+    setBusy(true);
+    try { await onDelete(how === 'move' ? { moveTo: Number(to) } : { writeOff: true }); } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 9600, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflow: 'auto', padding: '32px 12px' }} onClick={onClose}>
+      <div role="dialog" aria-label={`Delete ${row.code}`} style={{ background: 'var(--wh)', borderRadius: 12, maxWidth: 620, width: '100%', padding: '18px 20px', boxShadow: '0 20px 60px rgba(0,0,0,.3)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="ctitle" style={{ margin: '0 0 8px' }}>Delete item code {row.code}?</div>
+        <div style={{ fontSize: 12, marginBottom: 10 }}>
+          <b>{row.code}</b> — {row.name || ''} still holds <b>{qty(usage.closingStock)} {row.uom || ''}</b> in <b>{usage.unitCount}</b> roll(s).
+          Before the code is deleted, say what happens to that stock.
+        </div>
+        {boms.length > 0 && (
+          <div className="al al-y" style={{ fontSize: 11 }}>It is on the BOM of {boms.length} JSS: {boms.slice(0, 12).join(', ')}{boms.length > 12 ? ' …' : ''}. Those BOM lines will need a live item code.</div>
+        )}
+        <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start', margin: '8px 0', fontSize: 12 }}>
+          <input type="radio" name="del-how" checked={how === 'move'} onChange={() => setHow('move')} />
+          <span style={{ flex: 1 }}>
+            <b>Move the stock onto another item code</b> (same material and sub-group). The rolls keep their stickers, GRN and history.
+            <select value={to} onChange={(e) => { setTo(e.target.value); setHow('move'); }} aria-label={`Move ${row.code} stock onto`} style={{ display: 'block', width: '100%', marginTop: 4 }}>
+              <option value="">{same.length ? '— pick the item code —' : '— no other code of this material / sub-group —'}</option>
+              {same.map((x) => <option key={x.id} value={x.id}>{x.code} — {x.name}</option>)}
+            </select>
+          </span>
+        </label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start', margin: '8px 0', fontSize: 12 }}>
+          <input type="radio" name="del-how" checked={how === 'writeOff'} onChange={() => setHow('writeOff')} />
+          <span><b>Write the stock off</b> — it was booked under a wrong code and is not real. The rolls stay on record with nothing left.</span>
+        </label>
+        <div className="fbar" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+          <button className="btn btn-s" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="btn btn-r" onClick={go} disabled={busy || !ok}>{busy ? 'Deleting…' : `Delete ${row.code}`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function UnitTraceModal({ unit, onClose, flash }) {
   const [t, setT] = useState(null);
   const [err, setErr] = useState('');

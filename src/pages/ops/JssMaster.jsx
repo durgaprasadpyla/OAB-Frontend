@@ -6,7 +6,6 @@ import { Link } from 'react-router-dom';
 import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
 import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
-import { api } from '../../api.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
@@ -16,7 +15,7 @@ const HIDE_SPEC = new Set(['spec', 'specSheet', 'fromSku', 'fromCsa']);
 export default function JssMaster() {
   const { role } = useAuth();
   const reg = useLoad(() => v6.jssRegister(), []);
-  const me = useLoad(() => v6.me(), []);
+  const me = useLoad(() => v6.me(), [role]);
   const [q, setQ] = useState('');
   const [spec, setSpec] = useState('');
   const list = useMemo(() => (reg.data || []).filter((r) => !q || `${r.spec} ${r.customer} ${r.jobName}`.toLowerCase().includes(q.toLowerCase())), [reg.data, q]);
@@ -45,13 +44,13 @@ export default function JssMaster() {
             </Loading>
           </div>
         </V2Panel>
-        <div>{spec ? <JssDetail key={spec} spec={spec} perms={perms} editPath={editPath} onChanged={reg.reload} /> : <div className="v6-empty">Pick a JSS.</div>}</div>
+        <div>{spec ? <JssDetail key={spec} spec={spec} perms={perms} me={me.data} editPath={editPath} onChanged={reg.reload} /> : <div className="v6-empty">Pick a JSS.</div>}</div>
       </div>
     </V2Page>
   );
 }
 
-function JssDetail({ spec, perms, editPath, onChanged }) {
+function JssDetail({ spec, perms, me, editPath, onChanged }) {
   const st = useLoad(() => v6.jss(spec), [spec]);
   const [tab, setTab] = useState('SPEC');
   const act = useAction();
@@ -61,6 +60,14 @@ function JssDetail({ spec, perms, editPath, onChanged }) {
   const latest = d && d.versions && d.versions[d.versions.length - 1];
   const tabRow = (t) => (latest ? latest.tabs.find((x) => x.tab === t) : null) || { status: 'PENDING' };
   const can = (p) => perms.includes(p);
+  // 10.12: "the Plan Login should request for approval and somebody else … should be able
+  // to approve it." Whoever submitted a tab does not see Approve / Reject on it (the
+  // server refuses it too); the Super Admin is the exception so nothing is ever stranded.
+  const mine = (t) => {
+    const by = String(tabRow(t).preparedBy || '').toLowerCase();
+    return !!by && !!me && by === String(me.user || '').toLowerCase() && me.role !== 'superadmin';
+  };
+  const canDecide = (t) => can(APPROVE_PERM[t]) && tabRow(t).status === 'SUBMITTED' && !mine(t);
 
   async function decide() {
     const r = await act.run(() => v6.jssDecide(spec, dlg.tab, dlg.action, remarks), `${TAB_LABEL[dlg.tab]}: ${dlg.action === 'approve' ? 'approved' : dlg.action === 'reject' ? 'rejected' : 'submitted for approval'}.`);
@@ -97,13 +104,16 @@ function JssDetail({ spec, perms, editPath, onChanged }) {
         <V2Panel title={TAB_LABEL[tab]} sub={latest ? `Version ${latest.versionNo} · ${latest.status.toLowerCase()}` : ''}
           right={<div className="v6-row">
             {can('JSS_PREPARE') && ['PENDING', 'REJECTED'].includes(tabRow(tab).status) && <button className="btn btn-s" onClick={() => setDlg({ tab, action: 'submit' })}>Submit for approval</button>}
-            {can(APPROVE_PERM[tab]) && tabRow(tab).status === 'SUBMITTED' && <>
+            {canDecide(tab) && <>
               <button className="btn btn-r" onClick={() => setDlg({ tab, action: 'reject' })}>Reject</button>
               <button className="btn btn-g" onClick={() => setDlg({ tab, action: 'approve' })}>✓ Approve this tab</button>
             </>}
           </div>}>
           <div style={{ padding: 14 }}>
             <ApprovalLine row={tabRow(tab)} />
+            {tabRow(tab).status === 'SUBMITTED' && !canDecide(tab) && (
+              <V2Note>Submitted for approval{tabRow(tab).preparedBy ? ` by ${tabRow(tab).preparedBy}` : ''} — waiting for {mine(tab) ? 'someone else with approval rights (the Super Admin)' : 'the Super Admin (or whoever holds approval for this tab)'} to approve or reject it.</V2Note>
+            )}
             {tab === 'SPEC' && <SpecTab spec={d.working.SPEC} />}
             {tab === 'ROUTE' && <RouteTab route={d.working.ROUTE} />}
             {tab === 'BOM' && <BomTab spec={spec} bom={d.working.BOM} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
@@ -182,17 +192,18 @@ function BomTab({ spec, bom, route, canEdit, onSaved }) {
   const [edit, setEdit] = useState(null);
   const act = useAction();
   const key = (l) => `${l.departmentId}|${l.stageSeq ?? ''}|${l.itemId}`;
+  // 10.12: only the rules are sent. Re-sending the whole BOM (as this used to) re-checked
+  // every quantity too, so one odd line elsewhere on the BOM stopped the rules being
+  // saved with an error about something this screen does not even show — and the Plan
+  // login, which prepares JSS tabs, was refused the BOM write outright.
   async function save() {
-    const cur = await act.run(() => api(`/api/bom/${encodeURIComponent(spec)}`));
-    if (!cur) return;
-    const items = (cur.items || []).map((it) => {
-      const e = edit[key(it)] || {};
-      return { departmentId: it.departmentId, itemId: it.itemId, stageSeq: it.stageSeq, qtyPerBase: it.qtyPerBase, uom: it.uom,
+    const lines = ((bom && bom.lines) || []).map((l) => {
+      const e = edit[key(l)] || {};
+      return { departmentId: l.departmentId, itemId: l.itemId, stageSeq: l.stageSeq ?? null,
         conversionFactor: e.conversionFactor === '' ? null : e.conversionFactor, conversionUom: e.conversionUom || null,
         consumptionRule: e.consumptionRule || null, outputToStageSeq: e.outputToStageSeq === '' || e.outputToStageSeq == null ? null : Number(e.outputToStageSeq) };
     });
-    const r = await act.run(() => api(`/api/bom/${encodeURIComponent(spec)}`, { method: 'PUT', body: { baseQty: cur.baseQty, baseUom: cur.baseUom, items } }),
-      'BOM rules saved. Tab 3 needs approval for this version.');
+    const r = await act.run(() => v6.saveBomRules(spec, lines), 'BOM rules saved. Tab 3 needs approval for this version.');
     if (r) { setEdit(null); onSaved(); }
   }
   if (edit) {
@@ -233,6 +244,13 @@ function MdsTab({ spec, canEdit, onSaved }) {
   const cur = sel && pairs.find((p) => p.op.seq === sel.seq && p.m.machineId === sel.machineId) || pairs[0];
   return (
     <Loading state={st}>
+      <V2Note>
+        <b>What is the Machine Data Sheet?</b> It is the machine's setting sheet for this job — the target values the operator
+        sets on each machine (film and roll width, print repeat, tensions, lay-on pressure, solvent ratios, heating temperatures and,
+        for printing, the ink / anilox / viscosity of every station). It is printed on the job card of each production order.
+        It does <b>not</b> hold setup time or speed — those stay in the JSS editor. Enter it once per operation and machine,
+        then submit Tab 4; it is only needed before production orders are released from Operations.
+      </V2Note>
       {!pairs.length ? <V2Note>The route has no eligible machines yet — approve the route with its machines first.</V2Note> : (<>
         <div className="v6-row" style={{ marginBottom: 10 }}>
           <Field label="Operation · machine">
@@ -262,6 +280,10 @@ function MdsEditor({ spec, op, m, canEdit, onSaved }) {
       <div className="v6-muted">Template <b>{t.templateCode}</b> r{t.revision} · {t.name} · <Status value={t.approvalStatus} /></div>
       {canEdit && <button className="btn btn-g" disabled={act.busy} onClick={async () => { const r = await act.run(() => v6.saveMds(spec, op.seq, m.machineId, vals), 'Machine setup saved. Tab 4 needs approval for this version.'); if (r) onSaved(); }}>Save machine setup</button>}
     </div>
+    {t.approvalStatus !== 'APPROVED' && (
+      <V2Note>This machine's sheet layout (template <b>{t.templateCode}</b>) is still a <b>DRAFT</b>. Values can be entered and saved now,
+        but Tab 4 can only be approved after the Super Admin approves the template once, under Routes &amp; Operations → Machine document templates.</V2Note>
+    )}
     <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
     {(schema.sections || []).map((s) => (
       <div key={s.key} style={{ marginBottom: 12 }}>
