@@ -72,10 +72,15 @@ describe('P Dashboard — Stock on Hand sits next to the Item Master', () => {
       await user.click(screen.getByText('📦 Stock on Hand'));
       expect(await screen.findByText('Material on hand')).toBeInTheDocument();
       expect(await screen.findByText('BLM306')).toBeInTheDocument();
-      // the stores desk's board, but nothing on it can be changed from here
-      expect(screen.queryByLabelText('MSL for BLM306')).toBeNull();
-      expect(screen.queryByText(/Set MSL from 3-month average/)).toBeNull();
-      expect(screen.getByText(/read here as it stands; MSL and dispositions are set by Stores/)).toBeInTheDocument();
+      // 10.12b: the MSL is defined by the Super Admin here; the Padmin only reads it
+      if (role === 'superadmin') {
+        expect(screen.getByLabelText('MSL for BLM306')).toHaveValue(50);
+        expect(screen.getByText(/Set MSL from 3-month average/)).toBeInTheDocument();
+      } else {
+        expect(screen.queryByLabelText('MSL for BLM306')).toBeNull();
+        expect(screen.queryByText(/Set MSL from 3-month average/)).toBeNull();
+        expect(screen.getByText(/read here as it stands; MSL is set by the Super Admin/)).toBeInTheDocument();
+      }
       if (role === 'superadmin') {
         // 10.12: "there is no action which I can do on those" — the Super Admin now moves
         // or writes off the withdrawn stock right here, and can delete item codes

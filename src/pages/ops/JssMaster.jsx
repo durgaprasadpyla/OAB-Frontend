@@ -11,6 +11,9 @@ import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.
 const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
 const APPROVE_PERM = { SPEC: 'JSS_APPROVE_SPEC', ROUTE: 'JSS_APPROVE_ROUTE', BOM: 'JSS_APPROVE_BOM', MDS: 'JSS_APPROVE_MDS' };
 const HIDE_SPEC = new Set(['spec', 'specSheet', 'fromSku', 'fromCsa']);
+// 10.12b: "where in super admin login will the approval request be present?" — the
+// tabs someone has submitted and nobody has decided yet.
+export const submittedTabs = (r) => Object.entries((r && r.tabs) || {}).filter(([, s]) => s === 'SUBMITTED').map(([t]) => t);
 
 export default function JssMaster() {
   const { role } = useAuth();
@@ -18,7 +21,15 @@ export default function JssMaster() {
   const me = useLoad(() => v6.me(), [role]);
   const [q, setQ] = useState('');
   const [spec, setSpec] = useState('');
-  const list = useMemo(() => (reg.data || []).filter((r) => !q || `${r.spec} ${r.customer} ${r.jobName}`.toLowerCase().includes(q.toLowerCase())), [reg.data, q]);
+  const [awaiting, setAwaiting] = useState(false);
+  const awaitingCount = useMemo(() => (reg.data || []).filter((r) => submittedTabs(r).length).length, [reg.data]);
+  // submitted JSS first, so a request for approval is never buried among the 200+ others
+  const list = useMemo(() => (reg.data || [])
+    .filter((r) => !q || `${r.spec} ${r.customer} ${r.jobName}`.toLowerCase().includes(q.toLowerCase()))
+    .filter((r) => !awaiting || submittedTabs(r).length)
+    .map((r, i) => [r, i])
+    .sort((a, b) => (submittedTabs(b[0]).length ? 1 : 0) - (submittedTabs(a[0]).length ? 1 : 0) || a[1] - b[1])
+    .map(([r]) => r), [reg.data, q, awaiting]);
   useEffect(() => { if (!spec && list.length) setSpec(list[0].spec); }, [list, spec]);
   const perms = (me.data && me.data.permissions) || [];
   const editPath = role === 'qc' ? '/qc' : role === 'jss' || role === 'superadmin' ? '/jss' : null;
@@ -30,6 +41,11 @@ export default function JssMaster() {
         <V2Panel title="Job specification register" sub={reg.data ? `${reg.data.length} JSS` : ''}>
           <div style={{ padding: 10 }}>
             <input className="v6-cell" placeholder="Search JSS, customer, job" aria-label="Search JSS" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
+            <button type="button" className={'btn btn-s' + (awaiting ? ' btn-g' : '')} aria-pressed={awaiting} aria-label="Awaiting approval"
+              onClick={() => { setAwaiting((a) => !a); setSpec(''); }} style={{ marginBottom: 8, width: '100%' }}
+              title="JSS with a tab submitted for approval and not yet approved or rejected">
+              ⏳ Awaiting approval ({awaitingCount}){awaiting ? ' — showing only these' : ''}
+            </button>
             <Loading state={reg}>
               <div style={{ maxHeight: '70vh', overflow: 'auto' }}>
                 {list.slice(0, 300).map((r) => (
@@ -37,9 +53,10 @@ export default function JssMaster() {
                     <b>{r.spec} · {r.customer || '—'}</b>
                     <small>{r.jobName || ''}</small>
                     <small>{r.activeVersion ? `v${r.activeVersion} active` : 'not yet approved'}{r.latestVersion && r.latestVersion !== r.activeVersion ? ` · v${r.latestVersion} pending` : ''}</small>
+                    {submittedTabs(r).length > 0 && <small style={{ color: 'var(--amb, #b45309)', fontWeight: 700 }}>⏳ awaiting approval: {submittedTabs(r).map((t) => TAB_LABEL[t] || t).join(', ')}</small>}
                   </button>
                 ))}
-                {!list.length && <div className="v6-empty">No JSS found.</div>}
+                {!list.length && <div className="v6-empty">{awaiting ? 'Nothing is waiting for approval.' : 'No JSS found.'}</div>}
               </div>
             </Loading>
           </div>

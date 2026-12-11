@@ -151,6 +151,12 @@ export function OnHand({ flash: flashProp, readOnly = false, manage = false, rem
   // Moving that stock is a write: only on the Super Admin's own, writable board.
   const canMove = role === 'superadmin' && (!readOnly || manage);
   const canDelete = role === 'superadmin' && manage;
+  // 10.12b: "I want the MSL to be displayed in the stores login but defined in the
+  // super admin login" — and a roll's moving / non-moving status, and removing one
+  // roll, are done at the roll level from the Super Admin's board too.
+  const canMsl = role === 'superadmin' && (!readOnly || manage);
+  const canStatus = !readOnly || (role === 'superadmin' && manage);
+  const canRemoveUnit = role === 'superadmin' && (!readOnly || manage);
   const [delOf, setDelOf] = useState(null);   // { row, usage } while the delete dialog is open
   const [q, setQ] = useState('');
   const [fMat, setFMat] = useState('');
@@ -363,6 +369,21 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
     } catch (e) { flash('r', e.message); }
   }
 
+  async function removeUnit(item, unit) {
+    const reason = window.prompt(`Remove roll ${unit.internalCode} (${qty(unit.qtyRemaining)} ${unit.uom || ''}) of ${item.code} from stock?
+
+Use this when the material was already issued but never booked out, or was entered by mistake. The roll stays on record with nothing left, any allocation on it is released, and the removal is logged.
+
+Reason (optional):`, '');
+    if (reason === null) return;
+    try {
+      const r = await storesApi.writeOffUnit(unit.id, reason);
+      flash('g', `Removed ${r.internalCode} — ${qty(r.qty)} ${unit.uom || ''} taken out of ${item.code}.`);
+      setUnits((us) => us.filter((u) => u.id !== unit.id));
+      await load();
+    } catch (e) { flash('r', e.message); }
+  }
+
   async function setUnitStatus(unit, status) {
     try {
       await storesApi.setUnitStatus(unit.id, status);
@@ -473,8 +494,12 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
         <div className="v2-pad">
       <div className="pg-sub" style={{ marginTop: 0 }}>
         Closing stock is the sum of the rolls / cans actually in the racks — click a row to see them, their location and their status.
-        {readOnly ? ' This is the Stores login\u2019s board, read here as it stands; MSL and dispositions are set by Stores.' : ' MSL can be typed per item, or set for every item at once from the average of the last three months\u2019 consumption.'}
+        {canMsl
+          ? ' MSL is defined here (the Stores login shows it): type it per item, or set every item at once from the average of the last three months\u2019 consumption. Each roll\u2019s status (moving / non-moving …) is set on the roll.'
+          : readOnly ? ' This is the Stores login\u2019s board, read here as it stands; MSL is set by the Super Admin and dispositions by Stores.'
+            : ' MSL is set by the Super Admin. Each roll\u2019s status (moving / non-moving …) is set on the roll.'}
         {canDelete ? ' \ud83d\uddd1 deletes an item code; one that still holds stock asks where that stock goes first.' : ''}
+        {canRemoveUnit ? ' Open a row to remove a single roll (\ud83d\uddd1 on the roll).' : ''}
       </div>
       {/* BOM calculations 24.09 §18: "In the Raw Material on Hand tab in the PM login
           and in the Stores login, I do not want this warning to be there. Because the
@@ -554,7 +579,7 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
         {/* Seven filters and three buttons do not fit one line: kept as a group, the
             buttons wrap together instead of one of them being stranded on its own. */}
         <div className="fbar-actions">
-          {!readOnly && (
+          {canMsl && (
             <button className="btn btn-s" onClick={adoptSuggestions} disabled={!suggAny}
               title={suggAny ? 'Set each MSL to its 3-month average consumption' : 'No consumption history yet — issue material first'}>
               ⚙ Set MSL from 3-month average
@@ -602,7 +627,7 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
                   <td style={{ textAlign: 'right', fontSize: 11, fontWeight: 600 }}>{r.free == null ? qty(r.closingStock) : qty(r.free)}</td>
                   <td style={{ fontSize: 11 }}>{r.uom || '—'}</td>
                   <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                    {readOnly ? qty(r.msl) : (
+                    {!canMsl ? qty(r.msl) : (
                       <input type="number" min="0" step="any" defaultValue={r.msl ?? ''} aria-label={`MSL for ${r.code}`}
                         onBlur={(e) => saveMsl(r, e.target.value)} style={{ width: 90, height: 24, textAlign: 'right' }} />
                     )}
@@ -633,6 +658,7 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
                             <th>Internal Code</th><th>Supplier</th><th>Supplier Label</th><th>Location</th>
                             <th style={{ textAlign: 'right' }}>Width (mm)</th><th style={{ textAlign: 'right' }}>Remaining</th>
                             <th style={{ textAlign: 'right' }}>Price</th><th>Expiry</th><th>Received</th><th style={{ width: 150 }}>Status</th>
+                            {canRemoveUnit && <th style={{ width: 40 }} aria-label="Remove roll" />}
                           </tr></thead>
                           <tbody>
                             {units.map((u) => (
@@ -654,13 +680,20 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
                                 <td style={{ fontSize: 11 }}>{u.expiryDate || '—'}</td>
                                 <td style={{ fontSize: 11 }}>{u.receivedAt ? String(u.receivedAt).slice(0, 10) : '—'}</td>
                                 <td>
-                                  {readOnly ? <span style={{ fontSize: 11 }}>{statusLabel(u.status || 'MOVING')}</span> : (
+                                  {!canStatus ? <span style={{ fontSize: 11 }}>{statusLabel(u.status || 'MOVING')}</span> : (
                                     <select value={u.status || 'MOVING'} aria-label={`Status of ${u.internalCode}`}
                                       onChange={(e) => setUnitStatus(u, e.target.value)} style={{ height: 26, fontSize: 11 }}>
                                       {UNIT_STATUSES.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
                                     </select>
                                   )}
                                 </td>
+                                {canRemoveUnit && (
+                                  <td style={{ textAlign: 'center' }}>
+                                    <button className="btn btn-s" style={{ height: 24, padding: '0 8px', color: 'var(--red)' }}
+                                      title={`Remove roll ${u.internalCode} from stock`} aria-label={`Remove ${u.internalCode}`}
+                                      onClick={() => removeUnit(r, u)}>🗑</button>
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </tbody>

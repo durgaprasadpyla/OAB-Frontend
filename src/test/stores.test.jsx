@@ -112,7 +112,9 @@ describe('Stores — the material-on-hand board', () => {
     // closing stock — and, with nothing reserved, the BloomFlex V2 Free column shows
     // the same 400, so two cells carry it (Reserved shows 0).
     expect(within(row).getAllByText('400')).toHaveLength(2);
-    expect(within(row).getByLabelText('MSL for FILM-BOPP20')).toHaveValue(500);
+    // 10.12b: shown to the stores desk, defined by the Super Admin
+    expect(within(row).queryByLabelText('MSL for FILM-BOPP20')).toBeNull();
+    expect(within(row).getAllByText('500').length).toBeGreaterThan(0);
   });
 
   it('offers the five filters the stores desk works by', async () => {
@@ -151,12 +153,15 @@ describe('Stores — the material-on-hand board', () => {
     await waitFor(() => expect(calls.some((c) => c.u.includes('/units/12/status') && c.body.status === 'REJECTED')).toBe(true));
   });
 
-  it('saves an MSL typed against an item', async () => {
+  it('10.12b: the stores desk cannot type the MSL or remove a roll — the Super Admin does', async () => {
+    const user = userEvent.setup();
     mount();
-    const msl = await screen.findByLabelText('MSL for FILM-BOPP20');
-    fireEvent.change(msl, { target: { value: '750' } });
-    fireEvent.blur(msl);
-    await waitFor(() => expect(calls.some((c) => c.u.includes('/items/1/msl') && c.body.msl === 750)).toBe(true));
+    await screen.findByText('FILM-BOPP20');
+    expect(screen.queryByLabelText('MSL for FILM-BOPP20')).toBeNull();
+    expect(screen.queryByText(/Set MSL from 3-month average/)).toBeNull();
+    await user.click(screen.getByText('FILM-BOPP20'));
+    await screen.findByText('BLMU-1');
+    expect(screen.queryByRole('button', { name: 'Remove BLMU-1' })).toBeNull();
   });
 });
 

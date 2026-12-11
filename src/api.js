@@ -470,6 +470,8 @@ export const storesApi = {
   deleteItem: (itemId, { moveTo, writeOff } = {}) => api('/api/stores/items/' + encodeURIComponent(itemId)
     + (moveTo ? '?moveTo=' + encodeURIComponent(moveTo) : writeOff ? '?writeOff=true' : ''), { method: 'DELETE' }),
   writeOff: (itemId) => api('/api/stores/items/' + encodeURIComponent(itemId) + '/write-off', { method: 'POST' }),
+  // 10.12b: remove ONE roll / can (BLMU-985) from stock — Super Admin
+  writeOffUnit: (unitId, reason) => api('/api/stores/units/' + encodeURIComponent(unitId) + '/write-off', { method: 'POST', body: { reason: reason || '' } }),
 };
 
 // Issues 6 §18-§37: Sales History (Super Admin). The current month is read live

@@ -123,18 +123,13 @@ describe('Stores — stock in SFG and FG form', () => {
 });
 
 describe('Stores — MSL from three months of consumption', () => {
-  it('shows the computed average beside the MSL in force, and can adopt it', async () => {
-    const user = userEvent.setup();
+  it('shows the computed average beside the MSL in force (adopting it is the Super Admin\'s, 10.12b)', async () => {
     mountStores();
     const row = (await screen.findByText('FILM-BOPP20')).closest('tr');
-    // the average sits alongside the typed MSL rather than replacing it silently
-    expect(within(row).getByLabelText('MSL for FILM-BOPP20')).toHaveValue(500);
+    // the average sits alongside the MSL in force rather than replacing it silently
+    expect(within(row).getByText('500')).toBeInTheDocument();
     expect(within(row).getByText('200')).toBeInTheDocument();
-
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await user.click(screen.getByRole('button', { name: /Set MSL from 3-month average/ }));
-    await waitFor(() => expect(calls.some((c) => c.u.includes('/msl-suggestions/apply') && c.method === 'POST')).toBe(true));
-    expect(await screen.findByText(/MSL updated from consumption for 1 item/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Set MSL from 3-month average/ })).toBeNull();
   });
 });
 
