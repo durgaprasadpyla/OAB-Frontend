@@ -5,6 +5,7 @@ import { masterApi, jssApi, bomApi } from '../api.js';
 import { bomUOM } from '../lib/bom.js';
 import { calcMetres, calcKg } from '../lib/calc.js';
 import { groupOptions, specGroup } from '../lib/master.js';
+import SpecReference from './SpecReference.jsx';
 
 // QC JSS planning (Stage 3): pick a JSS spec — its Dispatch Form comes FROM the
 // JSS itself (Issues 1.0 #1, no manual dropdown), which reveals the form's routes
@@ -767,6 +768,8 @@ export default function JssPlanningPanel() {
             {master.items.length === 0 && (
               <div className="al al-b">No items in the master yet. Add them in Master Data, or run “Sync items from purchase”.</div>
             )}
+            {/* Client 15.12: the specification shown below the BOM entry, for reference only. */}
+            <SpecReference spec={specRow} />
           </div>
         </>
       )}

@@ -51,6 +51,7 @@ function OrderReadiness({ so, onChanged }) {
   useEffect(() => { if (o) { setReady(String(o.materialReadyQty ?? 0)); setReason(o.readyExceptionReason || ''); } }, [o]);
   const covered = o ? Number(o.materialCoveredQty || 0) : 0;
   const over = o && Number(ready) > covered;
+  const bomBlocked = !!(o && o.gateBom && !o.gateBom.open);   // client 15.12: JSS BOM approved before material
   const reload = () => { st.reload(); mat.reload(); onChanged(); };
 
   return (
@@ -69,7 +70,10 @@ function OrderReadiness({ so, onChanged }) {
         <V2Panel title={`${o.so} · ${o.jobName || ''}`} sub={`JSS ${o.spec} v${o.jssVersion} · ${o.customer} · due ${o.due || '—'}`}
           right={can('RUN_PLAN') ? <button className="btn btn-g" disabled={!o.gate2.open || Number(o.availableToPlan) <= 0} onClick={() => setPlan(true)}>Plan quantity →</button> : null}>
           <div style={{ padding: 14 }}>
-            {!o.gate2.open && <V2Note>{o.gate2.reason}</V2Note>}
+            {/* Client 15.12: material check needs JSS A + B + C (the BOM tab approved);
+                planning needs A + B + C + D (the Machine Data Sheet as well). */}
+            {o.gateBom && !o.gateBom.open && <V2Note>{o.gateBom.reason}</V2Note>}
+            {!o.gate2.open && !(o.gateBom && !o.gateBom.open) && <V2Note>{o.gate2.reason}</V2Note>}
             {o.readyException && <V2Note>Material-ready is an authorised exception above the allocated material: “{o.readyExceptionReason}” — {o.readyExceptionBy}, {String(o.readyExceptionAt || '').replace('T', ' ').slice(0, 16)}.</V2Note>}
             <div className="v6-between" style={{ marginBottom: 12 }}>
               <div><b>Manual BOM check</b><div className="v6-muted">{o.bomApproved ? 'Reviewed and approved for this order.' : 'No BOM review recorded for this order.'}</div></div>
@@ -85,7 +89,8 @@ function OrderReadiness({ so, onChanged }) {
               <div className="v6-row">
                 <input className="v6-cell" style={{ width: 120 }} type="number" min="0" step="1" aria-label="Material-ready quantity" value={ready} onChange={(e) => setReady(e.target.value)} />
                 {over && can('READY_OVERRIDE') && <input className="v6-cell" style={{ width: 240 }} aria-label="Exception reason" placeholder="Reason for the exception" value={reason} onChange={(e) => setReason(e.target.value)} />}
-                <button className="btn btn-b" disabled={act.busy || ready === '' || (over && (!can('READY_OVERRIDE') || !reason.trim()))}
+                <button className="btn btn-b" disabled={act.busy || ready === '' || (bomBlocked && Number(ready) > 0) || (over && (!can('READY_OVERRIDE') || !reason.trim()))}
+                  title={bomBlocked ? o.gateBom.reason : ''}
                   onClick={async () => { const r = await act.run(() => v6.setReady(so, Number(ready), over ? reason : undefined), 'Material-ready quantity saved.'); if (r) reload(); }}>Save</button>
               </div>
             </div>
@@ -99,7 +104,7 @@ function OrderReadiness({ so, onChanged }) {
               { label: 'Allocated rolls', render: (l) => (l.rolls || []).map((r) => `${r.rollId} (${num(r.qty, 2)})`).join(', ') || '—' },
               { label: 'Allocated', render: (l) => num(l.allocated, 3) }, { label: 'Issued (net)', render: (l) => num(l.issuedNet, 3) },
               { label: 'Units covered', render: (l) => <b>{num(l.unitsCovered)}</b> },
-              { label: '', render: (l) => can('RUN_PLAN') && (l.freeRolls || []).some((r) => Number(r.free) > 0)
+              { label: '', render: (l) => can('RUN_PLAN') && !bomBlocked && (l.freeRolls || []).some((r) => Number(r.free) > 0)
                 ? <button className="btn btn-s" onClick={() => setAlloc(l)}>Allocate roll</button> : null }]} />
           </Loading>
         </V2Panel>

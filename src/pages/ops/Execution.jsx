@@ -16,10 +16,10 @@ export default function Execution() {
   const rows = Array.isArray(st.data) ? st.data : [];
   const n = (s) => rows.filter((r) => r.status === s).length;
 
-  function open(kind, p) { setF({ operator: p.operator || '', good: '', waste: '0', reject: '0', notes: '', reason: '' }); setDlg({ kind, p, key: idemKey(kind) }); }
+  function open(kind, p) { setF({ operator: p.operator || '', good: '', setup: '0', waste: '0', reject: '0', qcHold: '0', notes: '', reason: '' }); setDlg({ kind, p, key: idemKey(kind) }); }
   async function submit() {
     const { kind, p, key } = dlg;
-    const body = kind === 'stop' ? { operator: f.operator, good: Number(f.good), waste: Number(f.waste || 0), reject: Number(f.reject || 0), notes: f.notes }
+    const body = kind === 'stop' ? { operator: f.operator, good: Number(f.good), setup: Number(f.setup || 0), waste: Number(f.waste || 0), reject: Number(f.reject || 0), qcHold: Number(f.qcHold || 0), notes: f.notes }
       : kind === 'pause' ? { reason: f.reason } : { operator: f.operator };
     const r = await act.run(() => v6.poCommand(p.id, kind, body, key),
       kind === 'stop' ? `${p.poNo} stopped — output is on QC hold.` : `${p.poNo} ${kind === 'start' ? 'started' : kind === 'pause' ? 'paused' : 'resumed'}.`);
@@ -54,14 +54,17 @@ export default function Execution() {
       </V2Panel>
       <Confirm open={!!dlg} title={dlg ? `${dlg.kind[0].toUpperCase() + dlg.kind.slice(1)} · ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid}
         confirmLabel={dlg && dlg.kind === 'stop' ? 'Stop & submit for QC' : 'Confirm'} onConfirm={submit} onClose={() => setDlg(null)}>
-        {dlg && dlg.kind === 'stop' && <p className="v6-muted">This records the actual output and moves it to QC hold. It does not post finished goods. Good + waste + rejected cannot exceed {num(dlg.p.inputCap)}; when the roll-wise DPR has quantities the totals must match it.</p>}
+        {dlg && dlg.kind === 'stop' && <p className="v6-muted">This records the actual output and moves it to QC hold. It does not post finished goods. Good + setup + waste + rejected + QC hold cannot exceed {num(dlg.p.inputCap)}; when the roll-wise DPR has quantities, good, waste and rejected must match it. QC hold is output you are not sure of — QC decides whether to accept it.</p>}
         <div className="v6-form">
           {dlg && dlg.kind !== 'pause' && <Field label="Operator"><input aria-label="Operator" value={f.operator} onChange={(e) => setF({ ...f, operator: e.target.value })} /></Field>}
           {dlg && dlg.kind === 'pause' && <Field label="Reason for pausing"><input aria-label="Pause reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>}
           {dlg && dlg.kind === 'stop' && <>
             <Field label="Good quantity"><input type="number" min="0" aria-label="Good quantity" value={f.good} onChange={(e) => setF({ ...f, good: e.target.value })} /></Field>
+            {/* client 15.12: Good, Rejected, Setup and QC Hold quantity for each operation */}
+            <Field label="Setup quantity"><input type="number" min="0" aria-label="Setup quantity" value={f.setup} onChange={(e) => setF({ ...f, setup: e.target.value })} /></Field>
             <Field label="Waste"><input type="number" min="0" aria-label="Waste" value={f.waste} onChange={(e) => setF({ ...f, waste: e.target.value })} /></Field>
             <Field label="Rejected"><input type="number" min="0" aria-label="Rejected" value={f.reject} onChange={(e) => setF({ ...f, reject: e.target.value })} /></Field>
+            <Field label="QC hold quantity"><input type="number" min="0" aria-label="QC hold quantity" value={f.qcHold} onChange={(e) => setF({ ...f, qcHold: e.target.value })} /></Field>
           </>}
         </div>
         {dlg && dlg.kind === 'stop' && <Field label="Production notes (required for waste / rejects)"><textarea rows={2} aria-label="Production notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>}

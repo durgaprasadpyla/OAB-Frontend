@@ -134,6 +134,7 @@ function PoOverview({ p }) {
         <div style={{ padding: 12 }}>
           {[['Operator', p.operator], ['Actual start', String(p.actualStart || '—').replace('T', ' ').slice(0, 16)], ['Actual end', String(p.actualEnd || '—').replace('T', ' ').slice(0, 16)],
             ['Good / waste / rejected', p.reportedGood != null ? `${num(p.reportedGood)} / ${num(p.reportedWaste)} / ${num(p.reportedReject)}` : '—'],
+            ['Setup / QC hold', p.reportedGood != null ? `${num(p.reportedSetup)} / ${num(p.reportedQcHold)}` : '—'],
             ['QC accepted', num(p.acceptedQty)], ['Output posted', (p.output || []).map((o) => `${o.kind} ${num(o.qty)} · ${o.eventId}`).join(', ') || '—'],
             ['Notes', p.notes || '—']].map(([k, v]) => <div key={k} className="v6-kv"><span>{k}</span><b>{v || '—'}</b></div>)}
           {p.statusReason && <V2Note>{p.statusReason}</V2Note>}

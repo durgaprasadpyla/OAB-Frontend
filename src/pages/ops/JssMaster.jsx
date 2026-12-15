@@ -8,6 +8,7 @@ import { useAuth } from '../../auth.jsx';
 import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import JssSpecEditor, { JSS_WRITERS } from './JssSpecEditor.jsx';
+import SpecReference from '../../components/SpecReference.jsx';
 
 const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
 const APPROVE_PERM = { SPEC: 'JSS_APPROVE_SPEC', ROUTE: 'JSS_APPROVE_ROUTE', BOM: 'JSS_APPROVE_BOM', MDS: 'JSS_APPROVE_MDS' };
@@ -134,7 +135,9 @@ function JssDetail({ spec, perms, me, canWrite, onChanged, onFlash }) {
             </div>
             <div className="v6-gates">
               <div className={'v6-gate' + (d.gate1.open ? '' : ' no')}><b>Gate 1 · Specifications + Route</b>{d.gate1.open ? 'Approved — sales orders permitted' : d.gate1.reason}</div>
-              <div className={'v6-gate' + (d.gate2.open ? '' : ' no')}><b>Gate 2 · BOM + Machine Data Sheet</b>{d.gate2.open ? 'Approved — Ready to Produce permitted' : d.gate2.reason}</div>
+              {/* Client 15.12: the BOM opens the material check; the Machine Data Sheet opens planning. */}
+              {d.gateBom && <div className={'v6-gate' + (d.gateBom.open ? '' : ' no')}><b>Material check · BOM</b>{d.gateBom.open ? 'Approved — material check and allocation permitted' : d.gateBom.reason}</div>}
+              <div className={'v6-gate' + (d.gate2.open ? '' : ' no')}><b>Gate 2 · BOM + Machine Data Sheet</b>{d.gate2.open ? 'Approved — planning and production release permitted' : d.gate2.reason}</div>
             </div>
           </div>
         </V2Panel>
@@ -160,7 +163,7 @@ function JssDetail({ spec, perms, me, canWrite, onChanged, onFlash }) {
                 onSaved={(code, text) => { setEditing(false); onFlash({ text }); st.reload(); onChanged(); }} />
             </>) : <SpecTab spec={d.working.SPEC} />)}
             {tab === 'ROUTE' && <RouteTab route={d.working.ROUTE} />}
-            {tab === 'BOM' && <BomTab spec={spec} bom={d.working.BOM} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
+            {tab === 'BOM' && <BomTab spec={spec} specRow={d.working.SPEC} bom={d.working.BOM} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
             {tab === 'MDS' && <MdsTab spec={spec} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
           </div>
         </V2Panel>
@@ -232,7 +235,7 @@ function RouteTab({ route }) {
 
 const RULES = ['', 'WHOLE_ROLL', 'PER_UNIT', 'PER_METRE', 'AS_ISSUED'];
 
-function BomTab({ spec, bom, route, canEdit, onSaved }) {
+function BomTab({ spec, specRow, bom, route, canEdit, onSaved }) {
   const [edit, setEdit] = useState(null);
   const act = useAction();
   const key = (l) => `${l.departmentId}|${l.stageSeq ?? ''}|${l.itemId}`;
@@ -264,6 +267,7 @@ function BomTab({ spec, bom, route, canEdit, onSaved }) {
         { label: 'Output to operation', render: (l) => <select aria-label={`Output to operation ${l.itemCode}`} value={(edit[key(l)] || {}).outputToStageSeq ?? ''} onChange={(e) => set(l, 'outputToStageSeq', e.target.value)}>
           <option value="">—</option>{((route && route.stages) || []).map((s) => <option key={s.seq} value={s.seq}>{s.seq}. {s.departmentName}</option>)}</select> }]} />
       <div className="v6-row" style={{ marginTop: 8 }}><button className="btn btn-s" onClick={() => setEdit(null)}>Cancel</button><button className="btn btn-g" disabled={act.busy} onClick={save}>Save BOM rules</button></div>
+      <SpecReference spec={specRow} />
     </>);
   }
   return (<>
@@ -276,6 +280,8 @@ function BomTab({ spec, bom, route, canEdit, onSaved }) {
       { label: 'Approved conversion', render: (l) => l.conversionFactor ? `${l.conversionFactor} ${l.conversionUom || ''}` : '—' },
       { label: 'Consumption rule', render: (l) => l.consumptionRule ? l.consumptionRule.replace('_', ' ').toLowerCase() : '—' },
       { label: 'Output to operation', render: (l) => l.outputToStageSeq ?? '—' }]} />
+      {/* Client 15.12: the specification below the BOM, for reference only. */}
+      <SpecReference spec={specRow} />
   </>);
 }
 

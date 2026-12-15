@@ -31,7 +31,7 @@ export default function QualityControl() {
     if (!d) return;
     const tg = (d.snapshot && d.snapshot.mdsSetting && d.snapshot.mdsSetting.values) || {};
     const label = targetLabels(d.snapshot && d.snapshot.template && d.snapshot.template.fieldSchema);
-    setF({ decision: 'CLEARED', inspector: '', acceptedQty: String(d.reportedGood ?? ''), reason: '',
+    setF({ decision: 'CLEARED', inspector: '', acceptedQty: String(d.reportedGood ?? ''), reason: '',   // QC-hold output is QC's call: not pre-accepted
       checks: Object.entries(tg).map(([k, v]) => ({ parameter: label[k] || k, target: v, observed: '', ok: true })) });
     setDlg({ kind: 'qc', p: d, key: idemKey('qc') });
   }
@@ -43,7 +43,7 @@ export default function QualityControl() {
       : await act.run(() => v6.poCommand(p.id, 'complete', {}, key), `${p.poNo} completed — accepted output posted.`);
     if (r) { setDlg(null); st.reload(); qcr.reload(); }
   }
-  const partial = dlg && dlg.kind === 'qc' && f.decision === 'CLEARED' && Number(f.acceptedQty) < Number(dlg.p.reportedGood);
+  const partial = dlg && dlg.kind === 'qc' && f.decision === 'CLEARED' && Number(f.acceptedQty) < Number(dlg.p.reportedGood || 0) + Number(dlg.p.reportedQcHold || 0);
   const valid = dlg && (dlg.kind === 'complete' || (f.inspector.trim() && (f.decision === 'REJECTED' ? f.reason.trim() : Number(f.acceptedQty) > 0 && (!partial || f.reason.trim()))));
 
   return (
@@ -59,7 +59,8 @@ export default function QualityControl() {
           <Table rows={rows} rowKey={(r) => r.id} empty="No production output awaiting QC." cols={[
             { label: 'Order', render: (p) => <><b>{p.poNo}</b><div className="v6-muted">SO {p.so}</div></> },
             { label: 'JSS / operation', render: (p) => `${p.spec} v${p.jssVersion} · ${p.operationKey}` },
-            { label: 'Reported good', render: (p) => num(p.reportedGood) }, { label: 'Waste', render: (p) => num(p.reportedWaste) },
+            { label: 'Reported good', render: (p) => num(p.reportedGood) }, { label: 'QC hold', render: (p) => num(p.reportedQcHold) },
+            { label: 'Setup', render: (p) => num(p.reportedSetup) }, { label: 'Waste', render: (p) => num(p.reportedWaste) },
             { label: 'Accepted', render: (p) => num(p.acceptedQty) }, { label: 'State', render: (p) => <Status value={p.status} /> },
             { label: '', render: (p) => !can('QC_DECIDE') ? null : p.status === 'QC_HOLD' ? <button className="btn btn-g" onClick={() => inspect(p)}>Inspect / decide</button>
               : p.status === 'QC_CLEARED' ? <button className="btn btn-b" onClick={() => setDlg({ kind: 'complete', p, key: idemKey('complete') })}>Complete → stock</button> : null }]} />
@@ -78,7 +79,7 @@ export default function QualityControl() {
       <Confirm open={!!dlg && dlg.kind === 'qc'} title={dlg ? `QC inspection · ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid}
         confirmLabel="Record QC decision" danger={f.decision === 'REJECTED'} onConfirm={submit} onClose={() => setDlg(null)}>
         {dlg && dlg.kind === 'qc' && (<>
-          <p className="v6-muted">JSS {dlg.p.spec} v{dlg.p.jssVersion} · {dlg.p.operationKey} on {dlg.p.machineCode}. Reported good {num(dlg.p.reportedGood)}, waste {num(dlg.p.reportedWaste)}, rejected {num(dlg.p.reportedReject)}.</p>
+          <p className="v6-muted">JSS {dlg.p.spec} v{dlg.p.jssVersion} · {dlg.p.operationKey} on {dlg.p.machineCode}. Reported good {num(dlg.p.reportedGood)}, QC hold {num(dlg.p.reportedQcHold)}, setup {num(dlg.p.reportedSetup)}, waste {num(dlg.p.reportedWaste)}, rejected {num(dlg.p.reportedReject)}. Up to {num(Number(dlg.p.reportedGood || 0) + Number(dlg.p.reportedQcHold || 0))} can be accepted.</p>
           <div className="v6-form">
             <Field label="Decision"><select aria-label="QC decision" value={f.decision} onChange={(e) => setF({ ...f, decision: e.target.value })}>
               <option value="CLEARED">Clear (accept)</option><option value="REJECTED">Reject</option></select></Field>
