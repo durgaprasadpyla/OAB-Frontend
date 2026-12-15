@@ -8,7 +8,7 @@ import Stores from '../pages/Stores.jsx';
 import {
   CODE128_PATTERNS, QUIET, code128Bars, code128BValues, code128Checksum, code128Svg, code128Symbols, isCode128B,
 } from '../lib/barcode.js';
-import { RollSticker } from '../components/RollSticker.jsx';
+import { RollSticker, StickerStyles, printStickers, stickerHasMicron } from '../components/RollSticker.jsx';
 
 // BloomFlex V2 roll stickers: a correct Code 128 (set B), the sticker itself, the GRN
 // batch code + sticker modal, the scan box, and the whole-roll issue quantity.
@@ -68,17 +68,50 @@ const ROLL = {
 describe('the roll sticker', () => {
   afterEach(() => cleanup());
 
-  it('prints the identity, batch, rack, expiry, current quantity, the barcode and the sign line', () => {
-    render(<RollSticker unit={ROLL} />);
+  it('15.12 format: logo, internal code + barcode, item code, film block, qty/location, supplier/batch, GRN/date, status boxes', () => {
+    render(<RollSticker unit={{ ...ROLL, materialType: 'FILM', subGroup: 'AF BOPP', microns: '20', grnNo: 'GRN/2026/41', receivedAt: '2026-12-01T10:00:00' }} />);
     const s = screen.getByTestId('roll-sticker');
-    expect(within(s).getByText('BLOOMFLEX')).toBeInTheDocument();
-    ['FILM-BOPP20', 'BOPP Film 20mic', 'BOPP', 'Films', 'High Barrier', 'Cosmos Films', 'LOT-77 / CF-9931',
-      'Rack A1', '2027-01-31', '250 Kg'].forEach((v) => expect(within(s).getByText(v)).toBeInTheDocument());
-    expect(within(s).getAllByText('BLMU-1').length).toBe(2);          // badge + human-readable line
+    expect(within(s).getByAltText('BLOOMFLEX')).toBeInTheDocument();
+    ['Internal code', 'Item code', 'Micron', 'Sub-group', 'Quantity', 'Location', 'Supplier name', 'Batch code', 'GRN no', 'Inward date']
+      .forEach((k) => expect(within(s).getByText(k)).toBeInTheDocument());
+    ['FILM-BOPP20', 'BOPP Film 20mic', '20', 'AF BOPP', '250 Kg', 'Rack A1', 'Cosmos Films', 'LOT-77', 'GRN/2026/41', '01/12/2026']
+      .forEach((v) => expect(within(s).getByText(v)).toBeInTheDocument());
+    expect(within(s).getByText('BLMU-1')).toBeInTheDocument();
     const svg = within(s).getByRole('img', { name: 'Code 128 barcode BLMU-1' });
     expect(svg.querySelectorAll('g rect')).toHaveLength(code128Bars('BLMU-1').bars.length);
-    expect(within(s).getByText(/Stores _+/)).toBeInTheDocument();
-    expect(within(s).getByText(/QC _+/)).toBeInTheDocument();
+    // the four status boxes, this roll's ticked
+    expect(within(s).getByLabelText('Moving (this roll)')).toBeInTheDocument();
+    ['Non moving', 'QC hold', 'Rejected'].forEach((l) => expect(within(s).getByLabelText(l)).toBeInTheDocument());
+  });
+
+  it('film, paper and inks show micron + sub-group; every other item shows the description only', () => {
+    expect(stickerHasMicron({ materialType: 'FILM' })).toBe(true);
+    expect(stickerHasMicron({ materialType: 'PAPER' })).toBe(true);
+    expect(stickerHasMicron({ materialType: 'INK' })).toBe(true);
+    expect(stickerHasMicron({ materialType: 'ADHESIVE' })).toBe(false);
+    expect(stickerHasMicron({ materialType: 'CORE', subGroup: 'PAPER CORE' })).toBe(false);   // the material type decides
+    expect(stickerHasMicron({ materialType: '', subGroup: 'AF BOPP FILM' })).toBe(true);
+    render(<RollSticker unit={{ ...ROLL, materialType: 'ADHESIVE', subGroup: 'PU', microns: '', itemName: 'PU adhesive' }} />);
+    const s = screen.getByTestId('roll-sticker');
+    expect(within(s).getByText('PU adhesive')).toBeInTheDocument();
+    expect(within(s).queryByText('Micron')).toBeNull();
+    expect(within(s).queryByText('Sub-group')).toBeNull();
+  });
+
+  it('printing shows the stickers even with the Operations print sheet loaded (was a white page)', () => {
+    const css = document.createElement('div');
+    render(<StickerStyles />, { container: document.head.appendChild(css) });
+    const text = [...document.querySelectorAll('style')].map((x) => x.textContent).join('\n');
+    expect(text).toMatch(/bf-printing-stickers \.bf-sticker-print \*\{visibility:visible!important\}/);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {
+      expect(document.body.classList.contains('bf-printing-stickers')).toBe(true);
+      expect(document.head.querySelector('style[data-bf-sticker-page]')).not.toBeNull();
+    });
+    printStickers();
+    expect(print).toHaveBeenCalled();
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.body.classList.contains('bf-printing-stickers')).toBe(false);
+    expect(document.head.querySelector('style[data-bf-sticker-page]')).toBeNull();
   });
 
   it('says so instead of drawing a wrong barcode for a code it cannot encode', () => {

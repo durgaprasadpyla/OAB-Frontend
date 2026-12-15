@@ -55,7 +55,8 @@
 .v6-paper .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
 .v6-paper .sign div{border-top:1px solid #111;padding-top:4px;font-size:10px}
 @media print{
-  body *{visibility:hidden}
+  /* only for V6 documents — not while an invoice (.printing) or roll stickers print */
+  body:not(.bf-printing-stickers):not(.printing) *{visibility:hidden}
   .v6-print-area,.v6-print-area *{visibility:visible}
   .v6-print-area{position:absolute;left:0;top:0;width:100%}
   .v6-paper{border:none;max-width:none}
