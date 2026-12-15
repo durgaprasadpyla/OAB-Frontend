@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { v6, prodLabel, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } from '../../lib/v6.js';
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+import DailyReportPrinting, { isPrintingOp } from './DailyReportPrinting.jsx';
 import OpDocuments from './OpDocuments.jsx';
 
 const FLOW = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'QC_HOLD', 'QC_CLEARED', 'COMPLETED'];
@@ -91,13 +92,16 @@ function PoDetail({ id, onChanged }) {
               {FLOW.map((s) => <span key={s} className={'step' + (p.status === s || (s === 'RUNNING' && p.status === 'PAUSED') ? ' on' : '')}>{STATUS_LABEL[s]}</span>)}
             </div>
             <div className="v6-tabs" role="tablist" style={{ marginTop: 12 }}>
-              {[['overview', 'Overview'], ['MDS', 'Machine data sheet (MDS/TDS)'], ['DPR', 'Production sheet / DPR'], ['TRAVEL', 'Travel card']].map(([k, l]) => (
+              {[['overview', 'Overview'], ['MDS', 'Machine data sheet (MDS/TDS)'], ['DPR', 'Production sheet / DPR'],
+                ...(isPrintingOp(p) ? [['DAILY', 'Daily report – Printing']] : []), ['TRAVEL', 'Travel card']].map(([k, l]) => (
                 <button key={k} role="tab" aria-selected={tab === k} className={'v6-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>
               ))}
             </div>
           </div>
         </V2Panel>
-        {tab === 'overview' ? <PoOverview p={p} /> : <OpDocuments id={id} doc={tab} onChanged={() => { st.reload(); onChanged(); }} />}
+        {tab === 'overview' ? <PoOverview p={p} />
+          : tab === 'DAILY' ? <DailyReportPrinting p={p} />
+            : <OpDocuments id={id} doc={tab} onChanged={() => { st.reload(); onChanged(); }} />}
         <Confirm open={!!move} title={`Reschedule ${p.poNo}`} busy={act.busy} confirmLabel="Reschedule" onClose={() => setMove(null)}
           onConfirm={async () => {
             const body = move.date && move.start ? { machineId: move.machineId ? Number(move.machineId) : undefined, date: move.date, start: move.start } : {};

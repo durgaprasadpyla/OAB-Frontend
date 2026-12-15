@@ -75,6 +75,14 @@ export const v6 = {
   returnRoll: (id, issueTxnId, qty, location, key) => post(`/api/v6/operation-pos/${id}/return`, { issueTxnId, qty, location }, key),
   documents: (id) => api(`/api/v6/operation-pos/${id}/documents`),
   saveDpr: (id, rows, inkKeys) => put(`/api/v6/operation-pos/${id}/dpr`, { rows, inkKeys }),
+  // Client 15.12: Daily Production Report – Printing (BLM/PRD/F/05)
+  dailyReportCodes: () => api('/api/v6/daily-reports/codes'),
+  dailyReports: (poId) => api(`/api/v6/operation-pos/${poId}/daily-reports`),
+  createDailyReport: (poId, date, shift) => post(`/api/v6/operation-pos/${poId}/daily-reports`, { date, shift }),
+  dailyReport: (id) => api(`/api/v6/daily-reports/${id}`),
+  saveDailyReport: (id, body) => put(`/api/v6/daily-reports/${id}`, body),
+  dailyReportAction: (id, action, body) => post(`/api/v6/daily-reports/${id}/${action}`, body || {}),
+  deleteDailyReport: (id) => api(`/api/v6/daily-reports/${id}`, { method: 'DELETE' }),
   saveTravel: (id, rows) => put(`/api/v6/operation-pos/${id}/travel-card`, { rows }),
 
   reviews: (status) => api('/api/v6/master-reviews' + (status ? `?status=${enc(status)}` : '')),
@@ -133,7 +141,7 @@ export const hhmm = (m) => (m === null || m === undefined ? '—' : `${String(Ma
 export const STATUS_LABEL = {
   DRAFT: 'Draft', RELEASED: 'Released', MATERIAL_ISSUED: 'Material issued', RUNNING: 'Running', PAUSED: 'Paused',
   QC_HOLD: 'QC hold', QC_CLEARED: 'QC cleared', COMPLETED: 'Completed', REJECTED: 'Rejected', CANCELLED: 'Cancelled',
-  PENDING: 'Pending', SUBMITTED: 'Submitted', APPROVED: 'Approved', ACTIVE: 'Active', SUPERSEDED: 'Superseded',
+  PENDING: 'Pending', SUBMITTED: 'Submitted', CHECKED: 'Checked', APPROVED: 'Approved', ACTIVE: 'Active', SUPERSEDED: 'Superseded',
   RECONFIRMED: 'Reconfirmed', CHANGED: 'Changed', PARTIAL: 'Partial', FULL: 'Full', OPEN: 'Open',
   PARTIALLY_DISPATCHED: 'Partially dispatched', FULLY_DISPATCHED: 'Fully dispatched', FULLY_INVOICED: 'Fully invoiced', RETIRED: 'Retired',
 };
@@ -143,7 +151,7 @@ export function tone(status) {
   if (['APPROVED', 'ACTIVE', 'COMPLETED', 'QC_CLEARED', 'CLEARED', 'RECONFIRMED', 'FULL', 'FULLY_INVOICED', 'FULLY_DISPATCHED'].includes(s)) return 'green';
   if (['REJECTED', 'CANCELLED'].includes(s)) return 'red';
   if (['PENDING', 'SUBMITTED', 'DRAFT', 'QC_HOLD', 'PAUSED', 'CHANGED', 'PARTIAL', 'PARTIALLY_DISPATCHED'].includes(s)) return 'amber';
-  if (['RUNNING', 'RELEASED', 'MATERIAL_ISSUED', 'OPEN'].includes(s)) return 'blue';
+  if (['RUNNING', 'RELEASED', 'MATERIAL_ISSUED', 'OPEN', 'CHECKED'].includes(s)) return 'blue';
   return 'gray';
 }
 

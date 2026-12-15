@@ -343,6 +343,14 @@ The **⚙ Operations** link opens the step-by-step workspace. The planning login
 
 In this workspace, releasing a planned run creates **one production order per route operation**. Operators **Start**, **Pause**, **Resume** and **Stop / DPR** each production order on the **Production Execution** page.
 
+**Daily Production Report – Printing (BLM/PRD/F/05).** A printing production order has a **Daily report – Printing** tab, laid out like the paper form. There is one report per date and shift (A, B or G).
+- **＋ New report** fills in the rolls issued to the order, its machine, substrate, width, thickness and the colours of its machine data sheet. Change anything that differs on the day.
+- Enter the job times, power readings, input rolls, output rolls (flag OF / OS / MS / SJ / IM with details), wastage by type, downtime by code (1–10), the team, remarks and reconciliation.
+- Totals are worked out for you: input, output, wastage, **balance = input − output − wastage**, defective rolls (flagged output rolls), total downtime and power consumed. You cannot submit while output plus wastage is more than the input.
+- **Submit for checking** → someone with *Check daily production reports* presses **Mark checked** → someone with *Approve daily production reports* presses **Approve**. Nobody checks or approves a report they prepared, and the checker cannot also approve. Either can **Return for correction** with a reason; the report goes back to draft.
+- **⎙ Print** gives the report in the client's paper format.
+- The report is in kg and metres. It sits alongside the order's Stop quantities and does not change them.
+
 **Automatic rescheduling when an operation overruns.** If an operation starts late, runs past its slot, finishes late or waits in QC hold, the app automatically moves every **not-yet-started** operation that depends on it. The dependent operation goes to the next free machine window after the earlier one can finish, plus the route's handoff time, and its own dependants follow.
 - Operations that have **already started are never moved**.
 - The check runs after each Start / Resume / Stop / QC / Complete, and whenever the 3-Day Planner, Production Orders or Production Execution boards are opened.

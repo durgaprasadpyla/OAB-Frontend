@@ -178,6 +178,8 @@ on this table for a sensitive change. Annotations change often.
 | `DISPATCH` | dispatch FG against V6 orders | dispatch, padmin, u1, u2 |
 | `READY_OVERRIDE` | confirm material-ready above allocation | (Super Admin only) |
 | `ORDER_CLOSE` | close / short-close V6 orders | account, padmin |
+| `DPR_CHECK` | "Checked by" on the Daily Production Report – Printing (BLM/PRD/F/05) | pm, ppc |
+| `DPR_APPROVE` | "Approved by" on that report | (Super Admin only) |
 
 The live table may differ from these defaults. Read it with `GET /api/v6/permissions`.
 
