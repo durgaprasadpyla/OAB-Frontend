@@ -57,7 +57,7 @@ export default function Execution() {
       </V2Panel>
       <Confirm open={!!dlg} title={dlg ? `${dlg.kind[0].toUpperCase() + dlg.kind.slice(1)} · ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid}
         confirmLabel={dlg && dlg.kind === 'stop' ? 'Stop & submit for QC' : 'Confirm'} onConfirm={submit} onClose={() => setDlg(null)}>
-        {dlg && dlg.kind === 'stop' && <p className="v6-muted v6-stop-intro">Records the actual output and sends it to QC. Finished goods are not posted here.</p>}
+        {dlg && dlg.kind === 'stop' && <p className="v6-muted v6-stop-intro">Records the actual output and sends it to QC. It does not post finished goods.</p>}
         <div className="v6-form">
           {dlg && dlg.kind !== 'pause' && <Field label="Operator"><input aria-label="Operator" value={f.operator} onChange={(e) => setF({ ...f, operator: e.target.value })} /></Field>}
           {dlg && dlg.kind === 'pause' && <Field label="Reason for pausing"><input aria-label="Pause reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>}
