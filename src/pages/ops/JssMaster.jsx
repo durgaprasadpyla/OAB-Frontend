@@ -1,12 +1,13 @@
 // JSS Master — the four-tab controlled master (V6 §3): Specifications, Route, BOM and
 // Machine Data Sheet, each approved on its own; Gate 1 (Specifications + Route) opens
 // new sales orders, Gate 2 (BOM + Machine Data Sheet) opens production release.
+// 15.12: a new JSS is added, and a JSS's specification edited, right here (JssSpecEditor).
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
 import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+import JssSpecEditor, { JSS_WRITERS } from './JssSpecEditor.jsx';
 
 const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
 const APPROVE_PERM = { SPEC: 'JSS_APPROVE_SPEC', ROUTE: 'JSS_APPROVE_ROUTE', BOM: 'JSS_APPROVE_BOM', MDS: 'JSS_APPROVE_MDS' };
@@ -22,6 +23,8 @@ export default function JssMaster() {
   const [q, setQ] = useState('');
   const [spec, setSpec] = useState('');
   const [awaiting, setAwaiting] = useState(false);
+  const [adding, setAdding] = useState(false);     // 15.12: the New JSS form is open
+  const [flash, setFlash] = useState(null);         // what the last add / edit did
   const awaitingCount = useMemo(() => (reg.data || []).filter((r) => submittedTabs(r).length).length, [reg.data]);
   // submitted JSS first, so a request for approval is never buried among the 200+ others
   const list = useMemo(() => (reg.data || [])
@@ -32,13 +35,20 @@ export default function JssMaster() {
     .map(([r]) => r), [reg.data, q, awaiting]);
   useEffect(() => { if (!spec && list.length) setSpec(list[0].spec); }, [list, spec]);
   const perms = (me.data && me.data.permissions) || [];
-  const editPath = role === 'qc' ? '/qc' : role === 'jss' || role === 'superadmin' ? '/jss' : null;
+  // the logins that may write the JSS master add and edit here
+  const canWrite = JSS_WRITERS.includes(role);
+  function added(code, text) {
+    setAdding(false); setQ(''); setAwaiting(false);
+    setSpec(code); setFlash({ text });
+    reg.reload();
+  }
 
   return (
     <V2Page crumb="BLOOMFLEX / JSS MASTER" title="JSS · controlled master"
       subtitle="Specifications → Route → BOM → Machine Data Sheet. Each tab is approved on its own; approvals open sales orders and production release.">
       <div className="v6-grid12">
-        <V2Panel title="Job specification register" sub={reg.data ? `${reg.data.length} JSS` : ''}>
+        <V2Panel title="Job specification register" sub={reg.data ? `${reg.data.length} JSS` : ''}
+          right={canWrite && !adding ? <button type="button" className="btn btn-g btn-s" onClick={() => { setAdding(true); setFlash(null); }}>＋ New JSS</button> : null}>
           <div style={{ padding: 10 }}>
             <input className="v6-cell" placeholder="Search JSS, customer, job" aria-label="Search JSS" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
             <button type="button" className={'btn btn-s' + (awaiting ? ' btn-g' : '')} aria-pressed={awaiting} aria-label="Awaiting approval"
@@ -49,7 +59,7 @@ export default function JssMaster() {
             <Loading state={reg}>
               <div style={{ maxHeight: '70vh', overflow: 'auto' }}>
                 {list.slice(0, 300).map((r) => (
-                  <button key={r.spec} className={'v6-pick' + (r.spec === spec ? ' active' : '')} onClick={() => setSpec(r.spec)}>
+                  <button key={r.spec} className={'v6-pick' + (r.spec === spec && !adding ? ' active' : '')} onClick={() => { setSpec(r.spec); setAdding(false); setFlash(null); }}>
                     <b>{r.spec} · {r.customer || '—'}</b>
                     <small>{r.jobName || ''}</small>
                     <small>{r.activeVersion ? `v${r.activeVersion} active` : 'not yet approved'}{r.latestVersion && r.latestVersion !== r.activeVersion ? ` · v${r.latestVersion} pending` : ''}</small>
@@ -61,15 +71,26 @@ export default function JssMaster() {
             </Loading>
           </div>
         </V2Panel>
-        <div>{spec ? <JssDetail key={spec} spec={spec} perms={perms} me={me.data} editPath={editPath} onChanged={reg.reload} /> : <div className="v6-empty">Pick a JSS.</div>}</div>
+        <div>
+          <Banner msg={flash} onClose={() => setFlash(null)} />
+          {adding ? (
+            <V2Panel title="New JSS" sub="Fill in the specification — the JSS number is given when you add it. Route, BOM and Machine Data Sheet follow on its tabs.">
+              <div style={{ padding: 14 }}>
+                <JssSpecEditor onSaved={added} onCancel={() => setAdding(false)} />
+              </div>
+            </V2Panel>
+          ) : spec ? <JssDetail key={spec} spec={spec} perms={perms} me={me.data} canWrite={canWrite}
+            onChanged={reg.reload} onFlash={setFlash} /> : <div className="v6-empty">Pick a JSS.</div>}
+        </div>
       </div>
     </V2Page>
   );
 }
 
-function JssDetail({ spec, perms, me, editPath, onChanged }) {
+function JssDetail({ spec, perms, me, canWrite, onChanged, onFlash }) {
   const st = useLoad(() => v6.jss(spec), [spec]);
   const [tab, setTab] = useState('SPEC');
+  const [editing, setEditing] = useState(false);   // 15.12: the specification is being edited here
   const act = useAction();
   const [dlg, setDlg] = useState(null);
   const [remarks, setRemarks] = useState('');
@@ -102,7 +123,7 @@ function JssDetail({ spec, perms, me, editPath, onChanged }) {
                 <div className="v6-muted">{(d.jss && d.jss.customer) || ''} · {d.activeVersion ? `v${d.activeVersion} active` : 'no approved version yet'}
                   {d.latestVersion && d.latestVersion !== d.activeVersion ? ` · v${d.latestVersion} awaiting approval` : ''}</div>
               </div>
-              {editPath && <Link className="btn btn-s" to={editPath}>✎ Edit in JSS editor</Link>}
+              {canWrite && !editing && <button type="button" className="btn btn-s" onClick={() => { setEditing(true); setTab('SPEC'); onFlash(null); }}>✎ Edit JSS</button>}
             </div>
             <div className="v6-tabs" role="tablist" style={{ marginTop: 12 }}>
               {TABS.map((t) => (
@@ -131,7 +152,13 @@ function JssDetail({ spec, perms, me, editPath, onChanged }) {
             {tabRow(tab).status === 'SUBMITTED' && !canDecide(tab) && (
               <V2Note>Submitted for approval{tabRow(tab).preparedBy ? ` by ${tabRow(tab).preparedBy}` : ''} — waiting for {mine(tab) ? 'someone else with approval rights (the Super Admin)' : 'the Super Admin (or whoever holds approval for this tab)'} to approve or reject it.</V2Note>
             )}
-            {tab === 'SPEC' && <SpecTab spec={d.working.SPEC} />}
+            {tab === 'SPEC' && (editing ? (<>
+              {tabRow('SPEC').status === 'APPROVED' && (
+                <V2Note>These specifications are approved. Saving a change sends the Specifications tab back for approval, and new sales orders for {spec} wait until it is approved again.</V2Note>
+              )}
+              <JssSpecEditor spec={spec} onCancel={() => setEditing(false)}
+                onSaved={(code, text) => { setEditing(false); onFlash({ text }); st.reload(); onChanged(); }} />
+            </>) : <SpecTab spec={d.working.SPEC} />)}
             {tab === 'ROUTE' && <RouteTab route={d.working.ROUTE} />}
             {tab === 'BOM' && <BomTab spec={spec} bom={d.working.BOM} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
             {tab === 'MDS' && <MdsTab spec={spec} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}

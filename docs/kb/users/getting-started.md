@@ -93,6 +93,8 @@ If you type the address of a screen your role cannot use, the app takes you back
 
 Most production-side logins also have an **⚙ Operations** link in their top bar. Operations is the newer, step-by-step workspace that runs from JSS through production orders, QC and stock to dispatch and invoicing. Each login sees only its own pages there. The guides for each role describe the Operations pages that role uses.
 
+The Operations page menu on the left starts **collapsed** to a strip of icons, so the page itself gets the room. Move the mouse onto the strip to open the full menu; it folds away again once you have picked a page and moved off it. Click **»** at the top of the menu to keep it open (**«** collapses it again); your browser remembers the choice. On a phone or a narrow window the menu is a single **☰** bar showing the page you are on; tap it to see every page.
+
 ### Super Admin "view as role"
 
 A Super Admin's username badge in the top bar is also a menu. Choosing a role from it shows the app **as that role would see it**, which is useful for checking what a user sees. This changes only what is displayed. The Super Admin keeps their own permissions, and the choice applies only to that browser tab. To go back, choose Super Admin again. See [superadmin.md](superadmin.md).

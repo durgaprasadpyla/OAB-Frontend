@@ -166,10 +166,12 @@ the only field you type.** The fields are:
 | **Job Type** * | From the Super Admin's job-type list (Dashboard → Drop-down selections) |
 | **Status** | Active, Sample, Inactive or Redundant |
 | **STRUCTURE**: **Primary / Secondary / Third Material**, **Speciality**, **Micron** | From the Item Master. Only the **Primary** layer shows, unless the Job Type is a laminate job (a name containing "LAMI", or Ice Cream Cone). Then all three layers show |
-| **Film Width (mm)** * | Widths the Item Master stocks for the chosen film. A yellow note warns if a width is stocked for some layers but not all |
-| **Ups**, **GSM** | GSM shows an "auto …" figure worked out from the layers and the Specifications sheet |
-| **SKU Width (mm)**, **SKU Height (mm)**, **Gusset (A + B)** | For a single gusset, leave B blank |
-| **Qty per Bag (packing)** | Pieces per bag. This drives the automatic packing list |
+| **Primary / Secondary / Third Film Width (mm)** | Widths the Item Master stocks for each layer's film. **Not mandatory** on any layer. A yellow note warns if a width is stocked for some layers but not all |
+| **DISPATCH SPECS** | The sizes the job is dispatched in. The boxes depend on the **Dispatch Form** picked above (until one is picked, the section asks for it), and a tag shows the type: |
+| · **Type 1** — Pouch, Bulk Bag, Shrink Sleeve, Others | **SKU Width (mm)**, **SKU Height (mm)**, **Gusset (A + B)** (for a single gusset, leave B blank) and **Qty per Bag (packing)** (pieces per bag; it drives the automatic packing list) |
+| · **Type 2** — Label | **SKU Height with Bleed (mm)** and **SKU Width with Bleed (mm)** |
+| · **Type 3** — Roll | **Film Width (mm)** — the roll's width as dispatched. It starts at the Primary Film Width and can be changed |
+| | A size left blank is taken from the Specifications sheet where it has one. **Ups** and **GSM** are no longer typed on the form: both come from the Specifications sheet (the total GSM is shown there) |
 | **Specifications** | The shared specifications sheet (see below) |
 | **QC remarks** | Free text |
 | **Pouch Weight (g)** | Type it in, or click **↺** to calculate it from Height, Width, Gusset and GSM. If you leave it blank, the calculated figure is saved |
@@ -398,6 +400,14 @@ workspace, which shows only the pages your login is allowed to see:
 
 - **JSS Master.** QC, JSS and PLAN can prepare and edit the JSS tabs and **Submit for
   approval**; the Super Admin (or whoever holds that tab's approval permission) approves.
+  - **＋ New JSS** (top of the register; QC, JSS and Super Admin) opens the same form as
+    **Add New Spec** right on the page. **＋ Add JSS** gives it the next number and opens it,
+    with all four tabs pending.
+  - **✎ Edit JSS** (QC, JSS and Super Admin) opens the selected JSS's specification for editing
+    inside its Specifications tab. **💾 Save changes** saves it; **Cancel** leaves it as it was.
+    Editing **approved** specifications sends the Specifications tab back for approval, and new
+    sales orders for that JSS wait until it is approved again — the form says so before you save.
+    Open orders on the JSS pick up a changed customer, job name, dispatch form or job type.
   Whoever submitted a tab cannot approve it themselves. Approval opens two gates:
   - **Gate 1 · Specifications + Route** permits sales orders.
   - **Gate 2 · BOM + Machine Data Sheet** permits Ready to Produce.

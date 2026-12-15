@@ -7,12 +7,13 @@ import { pouchWeightJSS } from '../lib/calc.js';
 import { specGroup } from '../lib/master.js';
 import { exportAOA, readSheetAOA } from '../lib/xlsx.js';
 import SpecFields from './SpecFields.jsx';
-import { layerFields, layersOfSpec, layerCountFor, materialOptions } from '../lib/jssSpec.js';
+import { layersOfSpec, layerCountFor, materialOptions } from '../lib/jssSpec.js';
+import { editedSpecRow, SPEC_IDENTITY } from '../lib/jssRows.js';
 import { ddList } from '../lib/dropdowns.js';
 import { specIndex, duplicateSpecs, specKey } from '../lib/specs.js';
 import { effectiveDespatchList } from '../lib/despatchSync.js';
 import SpecSheet from './SpecSheet.jsx';
-import { gsmBreakdown, jssWithSheet, sheetErrors } from '../lib/specSheet.js';
+import { sheetErrors } from '../lib/specSheet.js';
 
 /* ─────────────────────────── JSS Editor ───────────────────────────
  * Every JSS spec, edited with the same fields QC creates one with. Lived inside the
@@ -51,7 +52,7 @@ const JSS_COLS = [
 ];
 // What a spec carries onto the OAB rows on it: an SO copies these at PO time, and a
 // spec re-tagged afterwards (A1404: Label → Shrink Sleeve) must reach its orders too.
-const IDENTITY = ['customer', 'subBrand', 'jobName', 'dispatchForm', 'jobType'];
+const IDENTITY = SPEC_IDENTITY;
 
 /**
  * Has this spec's structure been built from the Item Master? Its primary layer has
@@ -208,34 +209,17 @@ export default function JssEditor() {
     if (sel < 0 || !rows[sel] || !form) { setMsg('Pick a spec with its radio first.'); return; }
     const next = [...rows];
     const spec = String(form.spec || '').trim();
-    if (!spec) { setMsg('A Spec No. is required.'); return; }
-    if (!String(form.jobName || '').trim()) { setMsg('A Job Name is required.'); return; }
-    // The layers the form is holding, composed into the Material string every other
-    // screen reads. With no layer picked at all, the row keeps the material it came
-    // with — writing the empty composition over it would silently lose the spec's film.
-    const layers = (form.layers || []).slice(0, layerCountFor(form.jobType));
-    const composed = layers.some((l) => String((l && l.material) || '').trim())
-      ? layerFields(layers)
-      : {};
-    const material = composed.material || String(form.material || '').trim();
-    // Material is required the way QC requires it — but an OLD row that never had one
-    // must not be held hostage over it: fixing this spec's status or dispatch form
-    // should not mean inventing a material nobody recorded. Clearing one that IS
-    // there is refused, because that is a loss.
-    const hadMaterial = String(rows[sel].material || '').trim();
-    if (!material && hadMaterial) { setMsg('Material cannot be cleared — pick the film this spec runs on.'); return; }
-    if (!String(form.dispatchForm || '').trim()) { setMsg('A Dispatch Form is required.'); return; }
+    // the row as every screen writes an edited spec (lib/jssRows.js)
+    const built = editedSpecRow(form, rows[sel], mods.sales);
+    if (built.error) { setMsg(built.error); return; }
+    const material = built.row.material;
     const sheetErr = sheetErrors(mods.sales, form.specSheet, machines);
     if (sheetErr.length) { setMsg(sheetErr.join(' ')); return; }
     // Re-using a code that another row already holds is how the master ended up with
     // two A1404s reading differently on different screens. Warn before allowing it.
     const clash = next.some((r, i) => i !== sel && specKey(r.spec) === specKey(spec));
     if (clash && !window.confirm(`Spec ${spec} is already on another row.\n\nTwo rows with one code disagree the moment either is edited — the tool will read the Active, most recent one and flag the pair. Keep this code anyway?`)) return;
-    // `layers` is the form's own working copy — the spec row keeps the composed
-    // fields, not the draft.
-    const { layers: _draftLayers, ...rest } = form;   // eslint-disable-line no-unused-vars
-    // Issues 26.10: the Specifications sheet is kept with the spec and fills its blanks
-    next[sel] = jssWithSheet(mods.sales, { ...rest, spec, ...composed, material }, layers, form.specSheet);
+    next[sel] = built.row;
     // The row to open after this one: the next in the list as it is shown now.
     const order = filtered.map(({ i }) => i);
     const at = order.indexOf(sel);
@@ -395,7 +379,6 @@ export default function JssEditor() {
             items={items}
             canAddNew
             showStatus
-            gsmAuto={gsmBreakdown(mods.sales, form.layers, form.specSheet).total}
           />
 
           {/* Issues 26.10: the same Specifications sheet as QC's CSA report and JSS entry */}

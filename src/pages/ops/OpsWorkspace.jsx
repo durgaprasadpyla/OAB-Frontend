@@ -3,7 +3,8 @@
 // It sits next to the existing role logins (each login reaches it from its own bar).
 // Production documents are opened only from their context (JSS tab 4 and a
 // production order) — there is no separate document menu.
-import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth.jsx';
 import { pagesFor } from '../../lib/v6.js';
 import '../../v2.css';
@@ -30,9 +31,28 @@ const ELEMENTS = {
   stores: <StoresRolls />, dispatch: <DispatchV6 />, invoicing: <Invoicing />, reports: <ReportsV6 />, routes: <RoutesOps />,
 };
 
+// 15.12: the menu starts collapsed to its icons and opens over the page on hover; the
+// pin keeps it open (remembered in this browser). On a small screen it folds into one
+// "☰" button that closes again once a page is picked.
+const PIN_KEY = 'blm_ops_nav_pinned';
+const readPinned = () => { try { return localStorage.getItem(PIN_KEY) === '1'; } catch { return false; } };
+
 export default function OpsWorkspace() {
   const { role } = useAuth();
   const pages = pagesFor(role);
+  const { pathname } = useLocation();
+  const [pinned, setPinned] = useState(readPinned);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  function togglePin() {
+    setPinned((was) => {
+      const now = !was;
+      try { localStorage.setItem(PIN_KEY, now ? '1' : '0'); } catch { /* private mode — just not remembered */ }
+      return now;
+    });
+  }
+  const here = pathname.replace(/\/+$/, '');
+  const current = pages.find((p) => (p.key ? here === `/ops/${p.key}` || here.startsWith(`/ops/${p.key}/`) : here === '/ops'));
   const groups = [];
   for (const p of pages) {
     let g = groups.find((x) => x.name === p.group);
@@ -40,19 +60,30 @@ export default function OpsWorkspace() {
     g.items.push(p);
   }
   return (
-    <div className="v6-layout">
-      <aside className="v6-side" aria-label="Operations navigation">
-        {groups.map((g) => (
-          <div key={g.name}>
-            <div className="v6-navgroup">{g.name}</div>
-            {g.items.map((p) => (
-              <NavLink key={p.key} end={p.key === ''} to={p.key ? `/ops/${p.key}` : '/ops'}
-                className={({ isActive }) => 'v6-nav' + (isActive ? ' active' : '')}>
-                <span className="ico" aria-hidden="true">{p.icon}</span><span>{p.label}</span>
-              </NavLink>
-            ))}
-          </div>
-        ))}
+    <div className={'v6-layout ' + (pinned ? 'nav-pinned' : 'nav-collapsed')}>
+      <aside className={'v6-side' + (menuOpen ? ' open' : '')} aria-label="Operations navigation">
+        <div className="v6-side-top">
+          <button type="button" className="v6-side-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+            <span aria-hidden="true">☰</span><span>{current ? current.label : 'Menu'}</span><span className="v6-muted">{menuOpen ? 'Close' : 'All pages'}</span>
+          </button>
+          <button type="button" className="v6-side-pin" onClick={togglePin} aria-pressed={pinned}
+            aria-label={pinned ? 'Collapse the menu' : 'Keep the menu open'} title={pinned ? 'Collapse the menu' : 'Keep the menu open'}>
+            {pinned ? '«' : '»'}
+          </button>
+        </div>
+        <div className="v6-side-list">
+          {groups.map((g) => (
+            <div key={g.name}>
+              <div className="v6-navgroup">{g.name}</div>
+              {g.items.map((p) => (
+                <NavLink key={p.key} end={p.key === ''} to={p.key ? `/ops/${p.key}` : '/ops'}
+                  className={({ isActive }) => 'v6-nav' + (isActive ? ' active' : '')}>
+                  <span className="ico" aria-hidden="true">{p.icon}</span><span className="lbl">{p.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </div>
       </aside>
       <main className="v6-main">
         <Routes>

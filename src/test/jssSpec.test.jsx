@@ -8,6 +8,7 @@ import {
   materialOptions, specialtyOptions, micronOptions, filmWidthOptions, materialFromLayers,
   layerFields, layersOfSpec, gussetParts, gussetJoin, specItems,
   micronValue, micronFromName, micronChoices, micronChoiceHint, itemsForLayer, widthsForLayer,
+  dispatchSpecType, typedRollWidth,
 } from '../lib/jssSpec.js';
 import { segmentOf } from '../lib/salesHistory.js';
 import { useState } from 'react';
@@ -257,9 +258,10 @@ describe('QC — the spec form types nothing but the job name', () => {
     expect(screen.getByLabelText('Secondary Film Width')).toBeDisabled();
     await user.selectOptions(screen.getByLabelText('Secondary Material'), 'LDPE - NATURAL');
     expect([...screen.getByLabelText('Secondary Film Width').options].map((o) => o.value)).toEqual(['', '700']);
-    // the job's film width follows the primary substrate's
+    // the job's film width follows the primary substrate's — shown for a Roll (15.12)
     await user.selectOptions(screen.getByLabelText('Primary Film Width'), '600');
-    expect(screen.getByLabelText('Film Width (mm)')).toHaveValue('600');
+    await user.selectOptions(screen.getByLabelText('Dispatch Form'), 'Roll');
+    expect(screen.getByLabelText('Film Width (mm)')).toHaveValue(600);
   });
 
   it('saves the layers, the composed material and the gusset panels', async () => {
@@ -303,6 +305,82 @@ describe('QC — the spec form types nothing but the job name', () => {
 });
 
 /* 30.09 integration review J1 — a micron saved as the raw Item Master text */
+describe('15.12 — dispatch specs follow the dispatch form', () => {
+  it('maps each dispatch form to the client\'s Type 1 / 2 / 3', () => {
+    expect(dispatchSpecType('')).toBe(null);
+    ['Pouch', 'Bulk Bag', 'Shrink Sleeve', 'Something else'].forEach((f) => expect(dispatchSpecType(f)).toBe(1));
+    ['Label', 'IML Labels'].forEach((f) => expect(dispatchSpecType(f)).toBe(2));
+    ['Roll', 'Rolls', 'Reel'].forEach((f) => expect(dispatchSpecType(f)).toBe(3));
+    expect(typedRollWidth({ dispatchForm: 'Roll', filmWidth: '320' })).toBe(320);
+    expect(typedRollWidth({ dispatchForm: 'Pouch', filmWidth: '320' })).toBe(null);
+    expect(typedRollWidth({ dispatchForm: 'Roll', filmWidth: '' })).toBe(null);
+  });
+
+  it('asks only for the sizes that fit, and has no Ups or GSM box', async () => {
+    const user = userEvent.setup();
+    renderApp(<QC />, { modules: { jss, customers, masterItems: ITEMS }, role: 'qc' });
+    await screen.findByText(/Add New Spec/);
+    expect(screen.queryByLabelText('Ups')).toBeNull();
+    expect(screen.queryByLabelText('GSM')).toBeNull();
+    // film width is not mandatory on any layer
+    expect(screen.getByText('Primary Film Width (mm)')).toBeInTheDocument();
+    // nothing to fill until the dispatch form is chosen
+    expect(screen.getByText(/the sizes to fill in for it appear here/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('SKU Width (mm)')).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText('Dispatch Form'), 'Pouch');
+    expect(screen.getByText('Type 1 · Pouch')).toBeInTheDocument();
+    ['SKU Width (mm)', 'SKU Height (mm)', 'Gusset A', 'Qty per Bag (packing)'].forEach((l) => expect(screen.getByLabelText(l)).toBeInTheDocument());
+    expect(screen.queryByLabelText('Film Width (mm)')).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText('Dispatch Form'), 'Label');
+    expect(screen.getByText('Type 2 · Label')).toBeInTheDocument();
+    expect(screen.getByLabelText('SKU Height with Bleed (mm)')).toBeInTheDocument();
+    expect(screen.getByLabelText('SKU Width with Bleed (mm)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Gusset A')).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText('Dispatch Form'), 'Roll');
+    expect(screen.getByText('Type 3 · Roll')).toBeInTheDocument();
+    expect(screen.getByLabelText('Film Width (mm)')).not.toHaveAttribute('readonly');
+    expect(screen.queryByLabelText('SKU Width (mm)')).toBeNull();
+  });
+
+  it('saves a label\'s bleed sizes as its height / width, and a roll\'s typed width', async () => {
+    const user = userEvent.setup();
+    const { saved } = renderApp(<QC />, { modules: { jss, customers, masterItems: ITEMS }, role: 'qc' });
+    await screen.findByText(/Add New Spec/);
+    await user.selectOptions(await screen.findByLabelText('Customer'), 'Just Coco');
+    await user.type(screen.getByLabelText('Job Name'), 'Front label');
+    await user.selectOptions(screen.getByLabelText('Dispatch Form'), 'Label');
+    await user.selectOptions(screen.getByLabelText('Job Type'), 'Lami Pouch');
+    await user.selectOptions(await screen.findByLabelText('Primary Material'), 'CC PET');
+    await user.type(screen.getByLabelText('SKU Height with Bleed (mm)'), '103');
+    await user.type(screen.getByLabelText('SKU Width with Bleed (mm)'), '83');
+    await user.click(screen.getByRole('button', { name: /Add Spec/ }));
+    const label = await vi.waitFor(() => {
+      const w = saved.find((x) => x.id === 2);
+      if (!w) throw new Error('not saved yet');
+      return w.data.at(-1);
+    });
+    expect(label).toMatchObject({ jobName: 'Front label', dispatchForm: 'Label', height: 103, width: 83 });
+
+    // a Roll: no primary film width picked (not mandatory), the roll's width typed
+    saved.length = 0;
+    await user.type(screen.getByLabelText('Job Name'), 'Milk roll');
+    await user.selectOptions(screen.getByLabelText('Dispatch Form'), 'Roll');
+    await user.selectOptions(screen.getByLabelText('Job Type'), 'Lami Pouch');
+    await user.selectOptions(await screen.findByLabelText('Primary Material'), 'CC PET');
+    await user.type(screen.getByLabelText('Film Width (mm)'), '320');
+    await user.click(screen.getByRole('button', { name: /Add Spec/ }));
+    const roll = await vi.waitFor(() => {
+      const w = saved.find((x) => x.id === 2);
+      if (!w) throw new Error('not saved yet');
+      return w.data.at(-1);
+    });
+    expect(roll).toMatchObject({ jobName: 'Milk roll', dispatchForm: 'Roll', filmWidth: 320 });
+  });
+});
+
 describe('legacy layer microns open on the normalised option', () => {
   it('layersOfSpec reads "35 MIC" as "35", and leaves a non-number alone', () => {
     const l = layersOfSpec({ material1: 'CC PET', microns1: '35 MIC', material2: 'LDPE - NATURAL', microns2: ' 40mic ', material3: '', microns3: '' });

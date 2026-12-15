@@ -18,6 +18,8 @@
 // the single `material` string every existing screen reads (costing, Trends, the OAB
 // export, the BOM), so nothing downstream has to change to keep working.
 
+import { despatchKind } from './repFlow.js';
+
 const s = (v) => String(v == null ? '' : v).trim();
 const key = (v) => s(v).toUpperCase();
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -330,4 +332,33 @@ export function gussetJoin(a, b) {
   const x = s(a), y = s(b);
   if (x && y) return `${x}+${y}`;
   return x || y || '';
+}
+
+/* ──────────────────────────── dispatch specs ──────────────────────────── */
+
+/**
+ * 15.12: the sizes a job is DISPATCHED in depend on its dispatch form, so the spec
+ * form asks only for the ones that fit (the client's "Type 1 / 2 / 3"):
+ *
+ *   Type 1 · pouches, bags, sleeves → SKU width, SKU height, gusset, qty per bag
+ *   Type 2 · labels                 → SKU height and width WITH bleed
+ *   Type 3 · rolls                  → film width
+ *
+ * The label sizes are the spec's own `height` / `width` — what the Specifications
+ * sheet already fills a label's with (height + bleed, width + bleed) — so every
+ * screen downstream keeps reading the same two fields. null until a form is chosen.
+ */
+export function dispatchSpecType(dispatchForm) {
+  const k = despatchKind(dispatchForm);
+  if (!k) return null;
+  if (k === 'roll') return 3;
+  if (k === 'labels') return 2;
+  return 1;
+}
+
+/** A Roll's film width as typed in its dispatch specs — it wins over the primary substrate's. */
+export function typedRollWidth(form) {
+  if (dispatchSpecType(form && form.dispatchForm) !== 3) return null;
+  const w = Number(form.filmWidth);
+  return Number.isFinite(w) && w > 0 ? w : null;
 }

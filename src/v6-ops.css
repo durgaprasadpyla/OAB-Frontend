@@ -7,6 +7,26 @@
 .v6-nav.active{background:#eaf3ff;color:#175ea6}
 .v6-nav .ico{width:18px;text-align:center;color:#6e7c90}
 .v6-main{padding:18px 22px;min-width:0}
+/* 15.12: the menu starts collapsed to its icons and opens over the page on hover (or keyboard
+   focus); the » pin keeps it open. Small screens fold it into one ☰ button (rules below). */
+.v6-side-top{display:flex;justify-content:flex-end;align-items:center;margin:-4px 0 2px}
+.v6-side-pin{border:1px solid #e2e8f2;background:#fff;border-radius:8px;width:30px;height:28px;cursor:pointer;color:#5b6b80;font-weight:800;line-height:1}
+.v6-side-pin:hover{background:#f3f7fd;color:#175ea6}
+.v6-side-menu{display:none}
+.v6-nav{white-space:nowrap}
+@media (min-width:901px){
+  .v6-layout.nav-collapsed{grid-template-columns:60px minmax(0,1fr)}
+  .v6-layout.nav-collapsed .v6-side{width:60px;padding:14px 8px;overflow-x:hidden;z-index:40;transition:width .15s ease,box-shadow .15s ease}
+  .v6-layout.nav-collapsed .v6-side-top{justify-content:center}
+  .v6-layout.nav-collapsed .v6-navgroup{font-size:0;height:1px;background:#e2e8f2;margin:10px 6px}
+  .v6-layout.nav-collapsed .v6-nav{justify-content:center;padding:9px 0}
+  .v6-layout.nav-collapsed .v6-nav .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .v6-layout.nav-collapsed .v6-side:hover,.v6-layout.nav-collapsed .v6-side:has(:focus-visible){width:232px;padding:14px 10px;box-shadow:8px 0 28px rgba(16,38,72,.16)}
+  .v6-layout.nav-collapsed .v6-side:hover .v6-side-top,.v6-layout.nav-collapsed .v6-side:has(:focus-visible) .v6-side-top{justify-content:flex-end}
+  .v6-layout.nav-collapsed .v6-side:hover .v6-navgroup,.v6-layout.nav-collapsed .v6-side:has(:focus-visible) .v6-navgroup{font-size:10px;height:auto;background:none;margin:14px 10px 6px}
+  .v6-layout.nav-collapsed .v6-side:hover .v6-nav,.v6-layout.nav-collapsed .v6-side:has(:focus-visible) .v6-nav{justify-content:flex-start;padding:9px 11px}
+  .v6-layout.nav-collapsed .v6-side:hover .v6-nav .lbl,.v6-layout.nav-collapsed .v6-side:has(:focus-visible) .v6-nav .lbl{position:static;width:auto;height:auto;overflow:visible;clip:auto}
+}
 .v6-grid12{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:start}
 .v6-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .v6-pick{display:block;width:100%;text-align:left;border:1px solid #e2e8f2;background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
@@ -40,7 +60,7 @@
 .v6-steps span.step.on{background:#eaf3ff;border-color:#377ed2;color:#175ea6;font-weight:700}
 .v6-kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #eef2f7;font-size:12px}
 .v6-kv span{color:#6e7c90}
-@media (max-width:900px){.v6-layout{grid-template-columns:1fr}.v6-side{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:4px}.v6-navgroup{width:100%}.v6-grid12,.v6-grid2,.v6-gates,.v6-context{grid-template-columns:1fr}}
+@media (max-width:900px){.v6-layout{grid-template-columns:1fr}.v6-side{position:static;max-height:none;padding:8px 10px}.v6-side-pin{display:none}.v6-side-menu{display:flex;gap:10px;align-items:center;width:100%;border:1px solid #e2e8f2;background:#fff;border-radius:9px;padding:9px 12px;font-size:13px;font-weight:700;color:#2e435c;cursor:pointer}.v6-side-menu .v6-muted{margin-left:auto;font-weight:600}.v6-side-top{margin:0}.v6-side-list{display:none}.v6-side.open .v6-side-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.v6-navgroup{width:100%}.v6-grid12,.v6-grid2,.v6-gates,.v6-context{grid-template-columns:1fr}}
 
 /* printed documents */
 .v6-paper{background:#fff;color:#111;border:1px solid #cfd8e3;padding:18px;font-size:11px;max-width:1100px}
@@ -62,3 +82,8 @@
   .v6-paper{border:none;max-width:none}
   @page{size:A4 landscape;margin:10mm}
 }
+
+/* 15.12: the JSS spec form on JSS Master — four columns when the panel has room, fewer when it is narrow (a laptop, or the register beside it) */
+.jss-inline-editor{container-type:inline-size}
+@container (max-width:760px){.jss-inline-editor .g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:420px){.jss-inline-editor .g4{grid-template-columns:minmax(0,1fr)}}

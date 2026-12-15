@@ -250,3 +250,37 @@ describe('BloomFlex V6 — Operations workspace', () => {
     await waitFor(() => expect(calls.find((c) => c.url === '/api/v6/operation-pos/5/qc').body).toMatchObject({ decision: 'REJECTED', inspector: 'QA1', reason: 'shade off' }));
   });
 });
+
+describe('15.12 — the Operations menu collapses on its own', () => {
+  beforeEach(() => { ROLE = 'superadmin'; installFetch(); localStorage.removeItem('blm_ops_nav_pinned'); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.removeItem('blm_ops_nav_pinned'); });
+
+  it('starts collapsed, and the pin keeps it open in this browser', async () => {
+    const { container, unmount } = renderAt('/ops/jss');
+    expect(container.querySelector('.v6-layout').className).toMatch(/nav-collapsed/);
+    // every page is still a named link while collapsed (the labels are only hidden visually)
+    const nav = screen.getByRole('complementary', { name: 'Operations navigation' });
+    expect(within(nav).getByRole('link', { name: /JSS Master/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep the menu open' }));
+    expect(container.querySelector('.v6-layout').className).toMatch(/nav-pinned/);
+    expect(localStorage.getItem('blm_ops_nav_pinned')).toBe('1');
+    unmount();
+    // a fresh visit opens it pinned, and « collapses it again
+    const again = renderAt('/ops');
+    expect(again.container.querySelector('.v6-layout').className).toMatch(/nav-pinned/);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the menu' }));
+    expect(again.container.querySelector('.v6-layout').className).toMatch(/nav-collapsed/);
+    expect(localStorage.getItem('blm_ops_nav_pinned')).toBe('0');
+  });
+
+  it('the small-screen menu names the page and closes once a page is picked', async () => {
+    const { container } = renderAt('/ops/jss');
+    const bar = screen.getByRole('button', { name: /JSS Master/ });
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(bar);
+    expect(container.querySelector('.v6-side').className).toMatch(/\bopen\b/);
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Operations navigation' })).getByRole('link', { name: /Sales Orders/ }));
+    await waitFor(() => expect(container.querySelector('.v6-side').className).not.toMatch(/\bopen\b/));
+    expect(screen.getByRole('button', { name: /Sales Orders/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});

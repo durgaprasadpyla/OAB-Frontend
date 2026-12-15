@@ -5,7 +5,7 @@ import { custsInGroup } from '../lib/master.js';
 import {
   blankLayer, isLaminateJobType, widthsForLayer, layerCountFor, materialOptions,
   micronChoices, micronChoiceHint, specialtyOptions, structureFromLayers, gussetParts, gussetJoin,
-  isStayFreshJobType,
+  isStayFreshJobType, dispatchSpecType,
 } from '../lib/jssSpec.js';
 
 // The JSS specification form — the ONE form, used by QC to create a spec and by the
@@ -58,14 +58,15 @@ function Num({ label, value, onChange, required, hint, ariaLabel, placeholder })
 
 /**
  * @param form      the spec being edited — { group, customer, subBrand, jobName, dispatchForm,
- *                  jobType, layers: [{material,specialty,microns} ×3], filmWidth, ups, width,
- *                  height, gussetA, gussetB, gsm, pouchWeight, qtyPerBag, status }
+ *                  jobType, layers: [{material,specialty,microns,width} ×3], filmWidth, width,
+ *                  height, gusset, pouchWeight, qtyPerBag, status } — 15.12: ups and gsm are
+ *                  no longer typed here; the Specifications sheet supplies them
  * @param onChange  (patch) => void
  * @param canAddNew super admin may still type a group / customer / sub-brand; QC may not
  */
 export default function SpecFields({
   form, onChange, customers = [], jss = [], jobTypes = [], dispatchOptions = [], statuses = [],
-  canAddNew = false, specCode = '', showStatus = true, items: itemsProp = null, gsmAuto = 0,
+  canAddNew = false, specCode = '', showStatus = true, items: itemsProp = null,
 }) {
   // The item master, readable by every signed-in role (no pricing on it).
   const fetched = useApi(itemsProp ? '' : '/api/master/items');
@@ -135,6 +136,7 @@ export default function SpecFields({
   const materials = useMemo(() => materialOptions(items), [items]);
   const structure = structureFromLayers(layers.slice(0, layerN));
   const g = gussetParts(form.gusset);
+  const dType = dispatchSpecType(form.dispatchForm);   // 15.12: Type 1 / 2 / 3, null until chosen
 
   const layerLabel = ['Primary', 'Secondary', 'Third'];
 
@@ -209,11 +211,12 @@ export default function SpecFields({
               placeholder={l.material && microns.length === 0 ? '— no micron in the Item Master —' : '— select —'}
               hint={l.material && mc.basis !== 'item' ? micronChoiceHint(mc.basis, l.material, l.specialty) : ''}
               onChange={(e) => setLayer(i, { microns: val(e) })} />
-            {/* 08.12: each substrate's own film width, from the widths stocked for it */}
+            {/* 08.12: each substrate's own film width, from the widths stocked for it.
+                15.12: not mandatory on any layer. */}
             {(() => {
               const ws = widthsForLayer(items, l);
               return (
-                <Pick label={`${layerLabel[i]} Film Width (mm)`} value={l.width} options={ws} required={i === 0}
+                <Pick label={`${layerLabel[i]} Film Width (mm)`} value={l.width} options={ws}
                   ariaLabel={`${layerLabel[i]} Film Width`} disabled={!l.material}
                   placeholder={l.material ? (ws.length ? '— select —' : '— no width stocked —') : '— pick the material first —'}
                   onChange={(e) => setLayerWidth(i, val(e))} />
@@ -223,33 +226,67 @@ export default function SpecFields({
         );
       })}
 
-      <div className="g4">
-        <Fg label="Film Width (mm)" hint="The primary substrate's film width — set above.">
-          <input value={form.filmWidth ?? ''} readOnly aria-label="Film Width (mm)" style={{ background: 'var(--bg)' }} />
-        </Fg>
-        <Num label="Ups" value={form.ups} onChange={(e) => set({ ups: val(e) })} />
-        {/* Issues 26.10: left blank, the spec takes the Specifications sheet's total GSM */}
-        <Num label="GSM" value={form.gsm} onChange={(e) => set({ gsm: val(e) })}
-          placeholder={gsmAuto > 0 ? `auto ${gsmAuto}` : undefined}
-          hint={gsmAuto > 0 ? `Total GSM from the sheet below: ${gsmAuto} — used when this is left blank.` : ''} />
-        <div className="fg" />
+      {/* ── 15.12: DISPATCH SPECS — only the sizes this job's dispatch form needs.
+          Ups and the GSM override are gone from the form: both come from the
+          Specifications sheet below (jssWithSheet), as they already did when blank. ── */}
+      <div className="ctitle" style={{ fontSize: 11, margin: '12px 0 2px' }}>
+        DISPATCH SPECS
+        {dType ? <span className="tag tb" style={{ marginLeft: 8, fontSize: 9 }}>Type {dType} · {form.dispatchForm}</span> : null}
       </div>
+      {!dType ? (
+        <div className="al al-b" style={{ fontSize: 11 }}>
+          Choose the <b>Dispatch Form</b> above — the sizes to fill in for it appear here.
+        </div>
+      ) : (
+        <div style={{ fontSize: 10, color: 'var(--i3)', marginBottom: 4 }}>
+          {DISPATCH_TYPE_NOTE[dType]} A size left blank is taken from the Specifications sheet below, where it has one.
+        </div>
+      )}
 
+      {dType === 1 && (
+        <div className="g4">
+          <Num label="SKU Width (mm)" value={form.width} onChange={(e) => set({ width: val(e) })} />
+          <Num label="SKU Height (mm)" value={form.height} onChange={(e) => set({ height: val(e) })} />
+          <Fg label="Gusset (A + B)" hint="A and B are the two gusset panels — leave B blank for a single gusset.">
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+              <input type="number" step="any" className="nospin" value={g.a} aria-label="Gusset A"
+                onChange={(e) => set({ gusset: gussetJoin(val(e), g.b) })} style={{ flex: 1, minWidth: 0 }} />
+              <span style={{ fontWeight: 700, flexShrink: 0 }}>+</span>
+              <input type="number" step="any" className="nospin" value={g.b} aria-label="Gusset B"
+                onChange={(e) => set({ gusset: gussetJoin(g.a, val(e)) })} style={{ flex: 1, minWidth: 0 }} />
+            </div>
+          </Fg>
+          <Num label="Qty per Bag (packing)" value={form.qtyPerBag} onChange={(e) => set({ qtyPerBag: val(e) })}
+            hint="Pieces in one bag — pre-fills the packing list." />
+        </div>
+      )}
 
-      <div className="g4">
-        <Num label="SKU Width (mm)" value={form.width} onChange={(e) => set({ width: val(e) })} />
-        <Num label="SKU Height (mm)" value={form.height} onChange={(e) => set({ height: val(e) })} />
-        <Fg label="Gusset (A + B)" hint="A and B are the two gusset panels — leave B blank for a single gusset.">
-          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            <input type="number" step="any" className="nospin" value={g.a} aria-label="Gusset A"
-              onChange={(e) => set({ gusset: gussetJoin(val(e), g.b) })} style={{ flex: 1, minWidth: 0 }} />
-            <span style={{ fontWeight: 700, flexShrink: 0 }}>+</span>
-            <input type="number" step="any" className="nospin" value={g.b} aria-label="Gusset B"
-              onChange={(e) => set({ gusset: gussetJoin(g.a, val(e)) })} style={{ flex: 1, minWidth: 0 }} />
-          </div>
-        </Fg>
-        <Num label="Qty per Bag (packing)" value={form.qtyPerBag} onChange={(e) => set({ qtyPerBag: val(e) })} />
-      </div>
+      {/* a label's size is its height and width WITH bleed — the spec's own height / width */}
+      {dType === 2 && (
+        <div className="g4">
+          <Num label="SKU Height with Bleed (mm)" value={form.height} onChange={(e) => set({ height: val(e) })} />
+          <Num label="SKU Width with Bleed (mm)" value={form.width} onChange={(e) => set({ width: val(e) })} />
+          <div className="fg" />
+          <div className="fg" />
+        </div>
+      )}
+
+      {/* a roll goes out at its film width — starts at the primary substrate's, and can differ */}
+      {dType === 3 && (
+        <div className="g4">
+          <Num label="Film Width (mm)" value={form.filmWidth} onChange={(e) => set({ filmWidth: val(e) })}
+            hint="The roll's width as dispatched — starts at the Primary Film Width above." />
+          <div className="fg" />
+          <div className="fg" />
+          <div className="fg" />
+        </div>
+      )}
     </>
   );
 }
+
+const DISPATCH_TYPE_NOTE = {
+  1: 'Pouches, bags and sleeves: the finished size, gusset and packing.',
+  2: 'Labels: the size including bleed.',
+  3: 'Rolls: the width of the roll.',
+};

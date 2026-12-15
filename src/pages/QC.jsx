@@ -8,7 +8,7 @@ import { materialKey } from '../lib/material.js';
 import SpecFields from '../components/SpecFields.jsx';
 import { ddList } from '../lib/dropdowns.js';
 import {
-  blankLayer, layerFields, layerCountFor, materialOptions, specialtyOptions, micronOptions, isLaminateJobType,
+  blankLayer, layerCountFor, materialOptions, specialtyOptions, micronOptions, isLaminateJobType,
 } from '../lib/jssSpec.js';
 import { useApi } from '../lib/useApi.js';
 import { useFreshModule } from '../lib/useFreshModule.js';
@@ -24,15 +24,15 @@ import SpecSheet from '../components/SpecSheet.jsx';
 import { ArtworkButton, ArtworkPicker } from '../components/Artwork.jsx';
 import JssReport from '../components/JssReport.jsx';
 import { jssReport, jssSpecText } from '../lib/jssReport.js';
-import { blankSheet, gsmBreakdown, jssWithSheet, sheetErrors } from '../lib/specSheet.js';
+import { blankSheet, sheetErrors } from '../lib/specSheet.js';
 import { csaPendingForQc, csaRequestsByRequester } from '../lib/csa.js';
+import { DISPATCH_FORMS, JSS_STATUSES, nextSpecOf, newSpecMissing, newSpecRow } from '../lib/jssRows.js';
 
 // QC / JSS spec entry, ported from the legacy showQCView + initQCForm +
 // saveQCSpec + qcCalcPW + renderQCTable + exportJSSExcel. Persists to the
 // shared `jss` module via useData().save('jss', nextArray).
 
-const DISPATCH_FORMS = ['Pouch', 'Bulk Bag', 'Roll', 'Label'];
-const STATUSES = ['Active', 'Sample', 'Inactive', 'Redundant'];
+const STATUSES = JSS_STATUSES;
 
 // A fresh, empty entry form. Every value is picked from a master — JSS+QC 24.09:
 // "Let us not allow any text inputs from the QC login … Only the job name can be
@@ -54,13 +54,6 @@ function tagClass(status) {
   return { Active: 'tg', Sample: 'tb', Inactive: 'tgr', Redundant: 'tr' }[status] || 'ty';
 }
 
-/** Auto spec code = 'A' + (max numeric suffix among existing /^A(\d+)$/ specs) + 1. */
-function nextSpecOf(jss) {
-  const suffixes = (jss || [])
-    .map((j) => { const m = /^A(\d+)$/.exec(String((j && j.spec) || '')); return m ? parseInt(m[1], 10) : null; })
-    .filter((n) => n != null);
-  return 'A' + ((suffixes.length ? Math.max(...suffixes) : 0) + 1);
-}
 
 /**
  * 30.09 QT6: the CSA's layers as JSS layers — each material, speciality and micron
@@ -331,58 +324,17 @@ export default function QC() {
         return;
       }
     }
-    const group = effGroup;
-    const customer = effCustomer;
-    const jobName = String(form.jobName || '').trim();
-    const dispatchForm = form.dispatchForm;
-    const layers = form.layers || [];
-    const composed = layerFields(layers.slice(0, layerCountFor(form.jobType)));
-    const material = composed.material;
     // Every field is a choice from a master now, so the check names the box that is
     // still empty rather than one catch-all sentence.
-    const missing = [];
-    if (!customer) missing.push('Customer');
-    if (!jobName) missing.push('Job Name');
-    if (!dispatchForm) missing.push('Dispatch Form');
-    if (!String(form.jobType || '').trim()) missing.push('Job Type');
-    if (!material) missing.push('Primary Material');
+    const missing = newSpecMissing({ ...form, group: effGroup, customer: effCustomer });
     if (missing.length) {
       setMsg({ type: 'r', text: 'Still to choose: ' + missing.join(', ') + '.' });
       return;
     }
     const sheetErr = sheetErrors(sales, form.specSheet, machines);
     if (sheetErr.length) { setMsg({ type: 'r', text: sheetErr.join(' ') }); return; }
-    const baseRow = {
-      jobType: String(form.jobType || '').trim(),
-      group,
-      customer,
-      subBrand: String(form.subBrand || '').trim(),
-      jobName,
-      gsm: parseFloat(form.gsm) || '',
-      filmWidth: parseFloat(form.filmWidth) || '',
-      ups: parseInt(form.ups, 10) || '',
-      width: parseFloat(form.width) || '',
-      height: parseFloat(form.height) || '',
-      gusset: String(form.gusset).trim(),
-      // 07.12: the unit the job is invoiced in
-      ...(String(form.uom || '').trim() ? { uom: String(form.uom).trim() } : {}),
-      ...(String(form.qcRemarks || '').trim() ? { qcRemarks: String(form.qcRemarks).trim() } : {}),
-      dispatchForm,
-      status: form.status,
-      // material / mic / structure and the per-layer fields, from the layers above
-      ...composed,
-    };
-    // Issues 26.10: the sheet goes with the spec, and fills the figures left blank
-    const row = jssWithSheet(sales, baseRow, layers.slice(0, layerCountFor(form.jobType)), form.specSheet);
-    // Manual pouch weight wins; otherwise fall back to the derived figure.
-    // Packing standard: pcs per bag — drives the AUTO-GENERATED packing list.
-    const qpb = parseInt(form.qtyPerBag, 10);
-    if (qpb > 0) row.qtyPerBag = qpb;
-    const pwManual = parseFloat(form.pouchWeight);
-    const pw = (Number.isFinite(pwManual) && pwManual > 0) ? pwManual
-      : Number(row.pouchWeight) > 0 ? Number(row.pouchWeight)
-        : (Number.isFinite(autoGrams) && autoGrams > 0 ? Number(autoGrams.toFixed(6)) : 0);
-    if (pw > 0) row.pouchWeight = pw;
+    // the row as every screen writes a new spec (lib/jssRows.js)
+    const row = newSpecRow({ ...form, group: effGroup, customer: effCustomer }, sales);
     // 30.09 QT6: which accepted CSA this spec was made from — what lets a re-pick
     // link it instead of numbering a duplicate when the SKU link did not save
     if (fromSku) row.fromSku = fromSku;
@@ -528,7 +480,6 @@ export default function QC() {
           canAddNew={false}
           specCode={nextSpec}
           showStatus
-          gsmAuto={gsmBreakdown(sales, form.layers, form.specSheet).total}
         />
 
         {/* Issues 26.10: the CSA report's Specifications sheet, here too */}
