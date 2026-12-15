@@ -16,6 +16,7 @@ import { SO_EXPORT_COLUMNS, plantComments, pouchOpenWidth, routeIndex, soExportC
 import { DispFormBadge, ProdBadge, BalanceBadge } from '../components/badges.jsx';
 import InvoiceDoc from '../components/InvoiceDoc.jsx';
 import { saveInvoicePdf } from '../lib/invoicePdf.js';
+import { v6 } from '../lib/v6.js';
 
 /** 19.11: every JSS's route for the download — an unreachable list leaves the column blank, never the file. */
 async function loadRoutes() {
@@ -64,6 +65,10 @@ export default function OabBoard() {
   const [stf, setStf] = useState('');
   const [spf, setSpf] = useState('');
   const [showClosed, setShowClosed] = useState(false);
+  // Client 15.12: "must show in OAB sale order as split" — the order's production order and its parts (k/n).
+  // Logins without Operations access simply don't get them; the sheet itself is unaffected.
+  const [splits, setSplits] = useState({});
+  useEffect(() => { v6.orderSplits().then((d) => setSplits(d || {}), () => setSplits({})); }, []);
   const order = useSoOrder();
   const tableRef = useRef(null);
 
@@ -364,7 +369,7 @@ export default function OabBoard() {
                   const age = soAgeDays(r.poDate);
                   return (
                     <tr key={r.so} className={'zebra' + (nr ? ' nr' : '')}>
-                      <td><span className="so-pill" style={{ fontSize: 10 }}>{r.so}</span></td>
+                      <td><span className="so-pill" style={{ fontSize: 10 }}>{r.so}</span><ProdSplit s={splits[r.so]} /></td>
                       <td><span className="tag tb" style={{ fontSize: 10 }}>{r.spec || '-'}</span></td>
                       <td><DispFormBadge df={dispForm(r)} /></td>
                       <td style={{ fontSize: 11 }}>{r.customer || '-'}</td>
@@ -407,6 +412,21 @@ export default function OabBoard() {
         </>
       )}
     </V2Page>
+  );
+}
+
+/** The sale order's production order and its split parts, e.g. "BLM/Prod/26/004 · 1/2 · 2/2". */
+const PART_STATUS = { DRAFT: 'planned (draft)', RELEASED: 'released', COMPLETED: 'completed' };
+export function ProdSplit({ s }) {
+  if (!s || !s.prodNo) return null;
+  const parts = s.parts || [];
+  const n = parts.length;
+  const tip = parts.map((p) => `${s.prodNo} (${p.splitNo}/${p.splitOf}) — ${num(p.qty)} · ${PART_STATUS[p.status] || String(p.status).toLowerCase()}`).join('\n');
+  return (
+    <div className="oab-split" title={tip}>
+      <span className="oab-split-no">{s.prodNo}</span>
+      {n > 1 ? <span className="oab-split-parts">split {parts.map((p) => `${p.splitNo}/${p.splitOf}`).join(' · ')}</span> : null}
+    </div>
   );
 }
 

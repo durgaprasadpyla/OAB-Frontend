@@ -168,3 +168,21 @@ describe('§3 — production order split into parts (1/n), material per part', (
     expect(screen.getByTitle('60% issued')).toBeTruthy();
   });
 });
+
+describe('§3 — the OAB sheet shows the sale order as split', () => {
+  afterEach(() => { cleanup(); });
+  it('shows the production order and its parts, with each part on hover', async () => {
+    const { ProdSplit } = await import('../pages/OabBoard.jsx');
+    const s = { prodNo: 'BLM/Prod/26/004', parts: [{ splitNo: 1, splitOf: 2, qty: 300, status: 'RELEASED' }, { splitNo: 2, splitOf: 2, qty: 300, status: 'DRAFT' }] };
+    const { container } = render(<ProdSplit s={s} />);
+    expect(screen.getByText('BLM/Prod/26/004')).toBeTruthy();
+    expect(screen.getByText('split 1/2 · 2/2')).toBeTruthy();
+    const tip = container.querySelector('.oab-split').getAttribute('title');
+    expect(tip).toContain('BLM/Prod/26/004 (1/2) — 300 · released');
+    expect(tip).toContain('BLM/Prod/26/004 (2/2) — 300 · planned (draft)');
+    cleanup();
+    render(<ProdSplit s={{ prodNo: 'BLM/Prod/26/005', parts: [{ splitNo: 1, splitOf: 1, qty: 1000, status: 'RELEASED' }] }} />);
+    expect(screen.getByText('BLM/Prod/26/005')).toBeTruthy();
+    expect(screen.queryByText(/split/)).toBeNull();
+  });
+});

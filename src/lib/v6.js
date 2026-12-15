@@ -75,6 +75,7 @@ export const v6 = {
   returnRoll: (id, issueTxnId, qty, location, key) => post(`/api/v6/operation-pos/${id}/return`, { issueTxnId, qty, location }, key),
   documents: (id) => api(`/api/v6/operation-pos/${id}/documents`),
   saveDpr: (id, rows, inkKeys) => put(`/api/v6/operation-pos/${id}/dpr`, { rows, inkKeys }),
+  orderSplits: () => api('/api/v6/order/splits'),
   // Client 15.12: Daily Production Report – Printing (BLM/PRD/F/05)
   dailyReportCodes: () => api('/api/v6/daily-reports/codes'),
   dailyReports: (poId) => api(`/api/v6/operation-pos/${poId}/daily-reports`),

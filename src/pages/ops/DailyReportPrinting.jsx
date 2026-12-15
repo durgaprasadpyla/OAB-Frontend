@@ -53,6 +53,8 @@ function toForm(r) {
   };
 }
 
+/** A signature time in the user's own time zone (the server sends UTC). */
+const when = (v) => (v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 const hm = (m) => (m === null || m === undefined ? '—' : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`);
 
 export default function DailyReportPrinting({ p }) {
@@ -291,9 +293,9 @@ function ReportEditor({ id, codes, onChanged, onDeleted }) {
           </div>
 
           <div className="dpr-sign">
-            <div><span>Prepared by</span><b>{r.preparedBy || '—'}</b><small>{r.preparedAt ? String(r.preparedAt).slice(0, 16).replace('T', ' ') : ''}</small></div>
-            <div><span>Checked by</span><b>{r.checkedBy || '—'}</b><small>{r.checkedAt ? String(r.checkedAt).slice(0, 16).replace('T', ' ') : ''}</small></div>
-            <div><span>Approved by</span><b>{r.approvedBy || '—'}</b><small>{r.approvedAt ? String(r.approvedAt).slice(0, 16).replace('T', ' ') : ''}</small></div>
+            <div><span>Prepared by</span><b>{r.preparedBy || '—'}</b><small>{when(r.preparedAt)}</small></div>
+            <div><span>Checked by</span><b>{r.checkedBy || '—'}</b><small>{when(r.checkedAt)}</small></div>
+            <div><span>Approved by</span><b>{r.approvedBy || '—'}</b><small>{when(r.approvedAt)}</small></div>
           </div>
           <div className="dpr-actions">
             {editable && <button className="btn btn-s dpr-del" onClick={() => setDel(true)}>Delete draft</button>}

@@ -17,3 +17,8 @@
 
 @media (max-width:1250px){.v2.v2-orders .stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:740px){.v2.v2-orders .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* client 15.12: the sale order's production order and its split parts on the OAB sheet */
+.oab-split{margin-top:3px;line-height:1.25;white-space:nowrap}
+.oab-split-no{display:block;font-size:9.5px;font-weight:700;color:#1d4ed8}
+.oab-split-parts{display:inline-block;margin-top:1px;font-size:9px;font-weight:700;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:4px;padding:0 4px}
