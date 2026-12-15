@@ -87,3 +87,21 @@
 .jss-inline-editor{container-type:inline-size}
 @container (max-width:760px){.jss-inline-editor .g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:420px){.jss-inline-editor .g4{grid-template-columns:minmax(0,1fr)}}
+/* 15.12 Stop form: output / losses groups and a live total against the order's limit */
+.v6-stop-intro{margin:0 0 10px}
+.v6-stop-group{border:1px solid #e3eaf3;border-radius:10px;padding:8px 12px 2px;margin:10px 0}
+.v6-stop-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6e7c90;margin-bottom:2px}
+.v6-form.v6-form-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.v6-stop-total{margin:6px 0 10px;padding:8px 12px;border-radius:8px;background:#f2fbf4;color:#1f6b33;font-size:12.5px}
+.v6-stop-total.over{background:#fdeeee;color:#a8282e}
+/* 15.12: the three checkpoints read left to right in the client's order */
+.v6-gates.v6-gates-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:900px){.v6-gates.v6-gates-3{grid-template-columns:1fr}}
+.v6-note-link{margin-left:8px;padding:3px 10px;font-size:12px}
+/* 15.12 QC dialog: reported output as figures, the acceptance limit highlighted */
+.v6-qc-figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.v6-qc-figs>div{border:1px solid #e3eaf3;border-radius:8px;padding:6px 8px;background:#fafcfe}
+.v6-qc-figs span{display:block;font-size:10.5px;color:#6e7c90}
+.v6-qc-figs b{font-size:15px;color:#17243d}
+.v6-qc-figs .cap{background:#eef5ff;border-color:#bcd5f5}
+.v6-qc-figs .cap b{color:#156bd6}

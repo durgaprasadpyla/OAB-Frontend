@@ -122,6 +122,8 @@ describe('Change 2 — material check needs the JSS BOM approved', () => {
     fireEvent.change(screen.getByLabelText('Material-ready quantity'), { target: { value: '6000' } });
     expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Allocate roll' })).toBeNull();
+    // the note takes the user straight to the tab that needs approving
+    expect(screen.getByRole('button', { name: 'Open JSS A1339 · BOM →' })).toBeTruthy();
     // lowering to 0 stays possible
     fireEvent.change(screen.getByLabelText('Material-ready quantity'), { target: { value: '0' } });
     expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(false);
@@ -152,12 +154,31 @@ describe('Setup and QC hold quantities for each operation', () => {
     fireEvent.change(screen.getByLabelText('Good quantity'), { target: { value: '180' } });
     fireEvent.change(screen.getByLabelText('Setup quantity'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('QC hold quantity'), { target: { value: '6' } });
-    expect(screen.getByText(/Good \+ setup \+ waste \+ rejected \+ QC hold cannot exceed 200/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/Total entered 194 of 200/);
     fireEvent.click(screen.getByRole('button', { name: 'Stop & submit for QC' }));
     await waitFor(() => {
       const c = calls.find((x) => x.url === '/api/v6/operation-pos/5/stop');
       expect(c.body).toMatchObject({ operator: 'Ravi', good: 180, setup: 8, waste: 0, reject: 0, qcHold: 6 });
     });
+  });
+
+  it('Stop shows the running total and refuses more than the order can use', async () => {
+    installFetch();
+    renderAt('/ops/execution');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop / DPR' }));
+    fireEvent.change(screen.getByLabelText('Operator'), { target: { value: 'Ravi' } });
+    fireEvent.change(screen.getByLabelText('Good quantity'), { target: { value: '180' } });
+    fireEvent.change(screen.getByLabelText('QC hold quantity'), { target: { value: '30' } });
+    expect(screen.getByRole('status').textContent).toMatch(/Total entered 210 of 200 .*reduce it by 10/);
+    expect(screen.getByRole('button', { name: 'Stop & submit for QC' }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('QC hold quantity'), { target: { value: '20' } });
+    expect(screen.getByRole('button', { name: 'Stop & submit for QC' }).disabled).toBe(false);
+  });
+
+  it('JSS Master opens on the tab another screen links to', async () => {
+    installFetch();
+    renderAt('/ops/jss?spec=A1339&tab=BOM');
+    expect(await screen.findByRole('region', { name: 'Specification reference' })).toBeTruthy();
   });
 
   it('QC sees the held quantity and may accept up to good + QC hold', async () => {
@@ -166,7 +187,10 @@ describe('Setup and QC hold quantities for each operation', () => {
     renderAt('/ops/qc');
     fireEvent.click(await screen.findByRole('button', { name: 'Inspect / decide' }));
     fireEvent.change(await screen.findByLabelText('Inspector'), { target: { value: 'QA1' } });
-    expect(screen.getByText(/QC hold 6, setup 8, waste 4, rejected 2\. Up to 186 can be accepted\./)).toBeTruthy();
+    const figs = screen.getByLabelText('Reported output');
+    expect(figs.textContent).toContain('QC hold6');
+    expect(figs.textContent).toContain('Setup8');
+    expect(figs.textContent).toContain('Can accept186');
     // accepting only the 180 good leaves the 6 held undecided — that needs a reason
     expect(screen.getByRole('button', { name: 'Record QC decision' }).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Accepted quantity'), { target: { value: '186' } });

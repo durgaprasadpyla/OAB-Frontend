@@ -72,8 +72,9 @@ function OrderReadiness({ so, onChanged }) {
           <div style={{ padding: 14 }}>
             {/* Client 15.12: material check needs JSS A + B + C (the BOM tab approved);
                 planning needs A + B + C + D (the Machine Data Sheet as well). */}
-            {o.gateBom && !o.gateBom.open && <V2Note>{o.gateBom.reason}</V2Note>}
-            {!o.gate2.open && !(o.gateBom && !o.gateBom.open) && <V2Note>{o.gate2.reason}</V2Note>}
+            {bomBlocked && <V2Note>{o.gateBom.reason}{' '}
+              <button type="button" className="btn btn-s v6-note-link" onClick={() => nav(`/ops/jss?spec=${encodeURIComponent(o.spec)}&tab=BOM`)}>Open JSS {o.spec} · BOM →</button></V2Note>}
+            {!o.gate2.open && !bomBlocked && <V2Note>{o.gate2.reason}</V2Note>}
             {o.readyException && <V2Note>Material-ready is an authorised exception above the allocated material: “{o.readyExceptionReason}” — {o.readyExceptionBy}, {String(o.readyExceptionAt || '').replace('T', ' ').slice(0, 16)}.</V2Note>}
             <div className="v6-between" style={{ marginBottom: 12 }}>
               <div><b>Manual BOM check</b><div className="v6-muted">{o.bomApproved ? 'Reviewed and approved for this order.' : 'No BOM review recorded for this order.'}</div></div>

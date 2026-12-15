@@ -25,7 +25,10 @@ export default function Execution() {
       kind === 'stop' ? `${p.poNo} stopped — output is on QC hold.` : `${p.poNo} ${kind === 'start' ? 'started' : kind === 'pause' ? 'paused' : 'resumed'}.`);
     if (r) { setDlg(null); st.reload(); }
   }
-  const valid = dlg && (dlg.kind === 'pause' ? f.reason.trim() : dlg.kind === 'stop' ? f.good !== '' && f.operator.trim() && (Number(f.waste) + Number(f.reject) === 0 || f.notes.trim()) : f.operator.trim() || dlg.kind === 'resume');
+  // Everything the operator accounts for on Stop, shown live against what the order may use.
+  const stopTotal = ['good', 'qcHold', 'setup', 'waste', 'reject'].reduce((t, k) => t + (Number(f[k]) || 0), 0);
+  const overCap = !!(dlg && dlg.kind === 'stop' && dlg.p.inputCap != null && stopTotal > Number(dlg.p.inputCap));
+  const valid = dlg && (dlg.kind === 'pause' ? f.reason.trim() : dlg.kind === 'stop' ? f.good !== '' && f.operator.trim() && !overCap && (Number(f.waste) + Number(f.reject) === 0 || f.notes.trim()) : f.operator.trim() || dlg.kind === 'resume');
 
   return (
     <V2Page crumb="BLOOMFLEX / PRODUCTION EXECUTION" title="Production entry · start / pause / stop"
@@ -54,20 +57,35 @@ export default function Execution() {
       </V2Panel>
       <Confirm open={!!dlg} title={dlg ? `${dlg.kind[0].toUpperCase() + dlg.kind.slice(1)} · ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid}
         confirmLabel={dlg && dlg.kind === 'stop' ? 'Stop & submit for QC' : 'Confirm'} onConfirm={submit} onClose={() => setDlg(null)}>
-        {dlg && dlg.kind === 'stop' && <p className="v6-muted">This records the actual output and moves it to QC hold. It does not post finished goods. Good + setup + waste + rejected + QC hold cannot exceed {num(dlg.p.inputCap)}; when the roll-wise DPR has quantities, good, waste and rejected must match it. QC hold is output you are not sure of — QC decides whether to accept it.</p>}
+        {dlg && dlg.kind === 'stop' && <p className="v6-muted v6-stop-intro">Records the actual output and sends it to QC. Finished goods are not posted here.</p>}
         <div className="v6-form">
           {dlg && dlg.kind !== 'pause' && <Field label="Operator"><input aria-label="Operator" value={f.operator} onChange={(e) => setF({ ...f, operator: e.target.value })} /></Field>}
           {dlg && dlg.kind === 'pause' && <Field label="Reason for pausing"><input aria-label="Pause reason" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>}
-          {dlg && dlg.kind === 'stop' && <>
-            <Field label="Good quantity"><input type="number" min="0" aria-label="Good quantity" value={f.good} onChange={(e) => setF({ ...f, good: e.target.value })} /></Field>
-            {/* client 15.12: Good, Rejected, Setup and QC Hold quantity for each operation */}
-            <Field label="Setup quantity"><input type="number" min="0" aria-label="Setup quantity" value={f.setup} onChange={(e) => setF({ ...f, setup: e.target.value })} /></Field>
-            <Field label="Waste"><input type="number" min="0" aria-label="Waste" value={f.waste} onChange={(e) => setF({ ...f, waste: e.target.value })} /></Field>
-            <Field label="Rejected"><input type="number" min="0" aria-label="Rejected" value={f.reject} onChange={(e) => setF({ ...f, reject: e.target.value })} /></Field>
-            <Field label="QC hold quantity"><input type="number" min="0" aria-label="QC hold quantity" value={f.qcHold} onChange={(e) => setF({ ...f, qcHold: e.target.value })} /></Field>
-          </>}
         </div>
-        {dlg && dlg.kind === 'stop' && <Field label="Production notes (required for waste / rejects)"><textarea rows={2} aria-label="Production notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>}
+        {/* client 15.12: Good, Rejected, Setup and QC Hold quantity for each operation */}
+        {dlg && dlg.kind === 'stop' && <>
+          <div className="v6-stop-group">
+            <div className="v6-stop-head">Output</div>
+            <div className="v6-form">
+              <Field label="Good quantity"><input type="number" min="0" aria-label="Good quantity" value={f.good} onChange={(e) => setF({ ...f, good: e.target.value })} /></Field>
+              <Field label="QC hold quantity" hint="Not sure of it? QC decides."><input type="number" min="0" aria-label="QC hold quantity" value={f.qcHold} onChange={(e) => setF({ ...f, qcHold: e.target.value })} /></Field>
+            </div>
+          </div>
+          <div className="v6-stop-group">
+            <div className="v6-stop-head">Losses</div>
+            <div className="v6-form v6-form-3">
+              <Field label="Setup quantity"><input type="number" min="0" aria-label="Setup quantity" value={f.setup} onChange={(e) => setF({ ...f, setup: e.target.value })} /></Field>
+              <Field label="Waste"><input type="number" min="0" aria-label="Waste" value={f.waste} onChange={(e) => setF({ ...f, waste: e.target.value })} /></Field>
+              <Field label="Rejected"><input type="number" min="0" aria-label="Rejected" value={f.reject} onChange={(e) => setF({ ...f, reject: e.target.value })} /></Field>
+            </div>
+          </div>
+          <div className={'v6-stop-total' + (overCap ? ' over' : '')} role="status">
+            Total entered <b>{num(stopTotal)}</b> of <b>{num(dlg.p.inputCap)}</b> this order can use
+            {overCap && <> — reduce it by {num(stopTotal - Number(dlg.p.inputCap))}</>}
+          </div>
+          <Field label="Production notes (required for waste / rejects)"><textarea rows={2} aria-label="Production notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+          <p className="v6-muted">When the roll-wise DPR has quantities, good, waste and rejected must match it.</p>
+        </>}
       </Confirm>
     </V2Page>
   );

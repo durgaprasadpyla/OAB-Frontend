@@ -79,7 +79,13 @@ export default function QualityControl() {
       <Confirm open={!!dlg && dlg.kind === 'qc'} title={dlg ? `QC inspection · ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid}
         confirmLabel="Record QC decision" danger={f.decision === 'REJECTED'} onConfirm={submit} onClose={() => setDlg(null)}>
         {dlg && dlg.kind === 'qc' && (<>
-          <p className="v6-muted">JSS {dlg.p.spec} v{dlg.p.jssVersion} · {dlg.p.operationKey} on {dlg.p.machineCode}. Reported good {num(dlg.p.reportedGood)}, QC hold {num(dlg.p.reportedQcHold)}, setup {num(dlg.p.reportedSetup)}, waste {num(dlg.p.reportedWaste)}, rejected {num(dlg.p.reportedReject)}. Up to {num(Number(dlg.p.reportedGood || 0) + Number(dlg.p.reportedQcHold || 0))} can be accepted.</p>
+          <p className="v6-muted" style={{ margin: '0 0 8px' }}>JSS {dlg.p.spec} v{dlg.p.jssVersion} · {dlg.p.operationKey} on {dlg.p.machineCode}</p>
+          {/* 15.12: what the operator reported, at a glance — QC may accept good + QC hold */}
+          <div className="v6-qc-figs" aria-label="Reported output">
+            {[['Good', dlg.p.reportedGood], ['QC hold', dlg.p.reportedQcHold], ['Setup', dlg.p.reportedSetup], ['Waste', dlg.p.reportedWaste], ['Rejected', dlg.p.reportedReject]].map(([l, v]) => (
+              <div key={l}><span>{l}</span><b>{num(v || 0)}</b></div>))}
+            <div className="cap"><span>Can accept</span><b>{num(Number(dlg.p.reportedGood || 0) + Number(dlg.p.reportedQcHold || 0))}</b></div>
+          </div>
           <div className="v6-form">
             <Field label="Decision"><select aria-label="QC decision" value={f.decision} onChange={(e) => setF({ ...f, decision: e.target.value })}>
               <option value="CLEARED">Clear (accept)</option><option value="REJECTED">Reject</option></select></Field>
