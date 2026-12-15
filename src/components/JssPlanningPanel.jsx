@@ -142,7 +142,11 @@ export default function JssPlanningPanel() {
     if (alignedRef.current === spec) return;
     alignedRef.current = spec;
     (async () => {
-      try { await jssApi.setConfig(spec, { dispatchTypeId: Number(matchedForm.id) }); await loadSpec(spec); }
+      // 15.12: this save happens just by opening the JSS, so it must keep the route already chosen —
+      // sending the dispatch type alone made the server swap the route for the form's default (or clear it),
+      // which opened a new JSS version with the Route awaiting approval. Only an unrouted JSS takes the default.
+      const keep = jss.config?.routeId != null ? { routeId: Number(jss.config.routeId) } : {};
+      try { await jssApi.setConfig(spec, { dispatchTypeId: Number(matchedForm.id), ...keep }); await loadSpec(spec); }
       catch (e) { setErr(e.message); }
     })();
   }, [spec, jss, loading, matchedForm, loadSpec]);

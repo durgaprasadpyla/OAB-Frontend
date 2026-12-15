@@ -5,7 +5,7 @@
 // Thallo offset (offset + flexo, 28 ink keys), MAP, pouching or the generic sheet.
 import { useEffect, useState } from 'react';
 import { V2Panel, V2Note } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, usePerms } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num, hhmm, usePerms } from '../../lib/v6.js';
 import { Banner, Loading, useAction } from './ui.jsx';
 
 export default function OpDocuments({ id, doc, onChanged }) {
@@ -146,7 +146,7 @@ export function Paper({ d, doc }) {
       <div className="metas">
         {[['Production order', p.poNo], ['Sales order', p.so], ['Customer', o.customer], ['Job', o.jobName], ['JSS / version', `${p.spec} v${p.jssVersion}`],
           ['Operation', p.operationKey], ['Machine', `${p.machineCode || ''} ${p.machineName || ''}`], ['Planned split qty', `${num(p.plannedQty)} of ${num(o.orderQty)}`],
-          ['Date / shift', `${p.planDate} · ${p.shift}`], ['Planned time', `${hhmm(p.startMin)}–${hhmm(p.endMin)}`], ['Run', p.runNo], ['Status', p.status]].map(([k, v]) =>
+          ['Date / shift', `${p.planDate} · ${p.shift}`], ['Planned time', `${hhmm(p.startMin)}–${hhmm(p.endMin)}`], ['Production order', p.prodNo ? `${prodLabel(p)} · ${p.runNo}` : p.runNo], ['Status', p.status]].map(([k, v]) =>
           <div key={k}><span>{k}</span><b>{v || '—'}</b></div>)}
       </div>
       {doc === 'MDS' && (<>

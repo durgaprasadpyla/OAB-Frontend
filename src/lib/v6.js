@@ -37,6 +37,13 @@ export const v6 = {
   routes: () => api('/api/v6/routes'),
   setDependencies: (routeId, dependencies) => put(`/api/v6/routes/${routeId}/dependencies`, { dependencies }),
   setOperationKey: (routeId, seq, operationKey) => put(`/api/v6/routes/${routeId}/stages/${seq}/operation-key`, { operationKey }),
+  // Client 15.12: route options master (1A BLOWN - A … 10D PACK - LAB/SLV-BOX), one per route step
+  routeOptions: () => api('/api/v6/route-options'),
+  addRouteOption: (body) => post('/api/v6/route-options', body),
+  saveRouteOption: (code, body) => put(`/api/v6/route-options/${enc(code)}`, body),
+  setStageOption: (routeId, seq, optionCode) => put(`/api/v6/routes/${routeId}/stages/${seq}/option`, { optionCode }),
+  // Client 15.12: the split parts (1/n) of an order's production order, with each part's material
+  orderParts: (so) => api(`/api/v6/order/parts?so=${enc(so)}`),
 
   orders: (includeClosed = false) => api(`/api/v6/orders?includeClosed=${includeClosed}`),
   order: (so) => api(`/api/v6/order?so=${enc(so)}`),
@@ -103,6 +110,16 @@ export function useLoad(fn, deps = []) {
   }, deps);
   useEffect(() => { load(); }, [load]);
   return { ...state, reload: load };
+}
+
+/**
+ * Client 15.12: a run is a split part of the order's production order — "BLM/Prod/26/004 (1/2)".
+ * Runs planned before the numbering existed fall back to their run number.
+ */
+export function prodLabel(r) {
+  if (!r || !r.prodNo) return r ? r.runNo : '';
+  if (r.status === 'CANCELLED' || !r.splitOf) return r.prodNo;
+  return `${r.prodNo} (${r.splitNo}/${r.splitOf})`;
 }
 
 export const num = (v, d = 0) => {

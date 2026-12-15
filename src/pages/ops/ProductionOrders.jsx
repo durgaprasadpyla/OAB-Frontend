@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } from '../../lib/v6.js';
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import OpDocuments from './OpDocuments.jsx';
 
@@ -37,6 +37,7 @@ export default function ProductionOrders() {
               {rows.map((p) => (
                 <button key={p.id} className={'v6-pick' + (String(p.id) === id ? ' active' : '')} onClick={() => setParams({ id: String(p.id) })}>
                   <b>{p.poNo} · {p.operationKey}</b>
+                  {p.prodNo && <small className="v6-part">{prodLabel(p)}</small>}
                   <small>{p.so} · {num(p.plannedQty)} · {p.machineCode || '—'} · {p.planDate} {hhmm(p.startMin)}</small>
                   <Status value={p.status} />
                 </button>
@@ -54,7 +55,7 @@ export default function ProductionOrders() {
 export function PoContext({ p }) {
   return (
     <div className="v6-context">
-      <div><small>Production order</small><strong>{p.poNo}</strong></div>
+      <div><small>Production order</small><strong>{p.poNo}</strong>{p.prodNo && <span className="v6-part">{prodLabel(p)}</span>}</div>
       <div><small>Sales order / JSS</small><strong>{p.so} · {p.spec} v{p.jssVersion}</strong></div>
       <div><small>Operation / machine</small><strong>{p.operationKey} · {p.machineCode || '—'} {p.machineName ? `(${p.machineName})` : ''}</strong></div>
       <div><small>Planned split quantity</small><strong>{num(p.plannedQty)} units {p.inputCap != null && Number(p.inputCap) !== Number(p.plannedQty) ? `· may work ${num(p.inputCap)}` : ''}</strong></div>
@@ -78,7 +79,7 @@ function PoDetail({ id, onChanged }) {
     <Loading state={st}>
       {p && (<>
         <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
-        <V2Panel title={`${p.poNo} · ${p.operationKey}`} sub={`Run ${p.runNo} · ${p.customer || ''}`}
+        <V2Panel title={`${p.poNo} · ${p.operationKey}`} sub={`${p.prodNo ? prodLabel(p) + ' · ' : ''}Run ${p.runNo} · ${p.customer || ''}`}
           right={can('RUN_RELEASE') && ['DRAFT', 'RELEASED', 'MATERIAL_ISSUED'].includes(p.status)
             ? <div className="v6-row">
               <button className="btn btn-s" onClick={() => setMove({ machineId: '', date: '', start: '' })}>Reschedule</button>

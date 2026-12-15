@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function MaterialReadiness() {
@@ -41,6 +41,7 @@ function OrderReadiness({ so, onChanged }) {
   const { can } = usePerms();
   const st = useLoad(() => v6.order(so), [so]);
   const mat = useLoad(() => v6.orderMaterial(so), [so]);
+  const parts = useLoad(() => v6.orderParts(so), [so]);
   const act = useAction();
   const [ready, setReady] = useState('');
   const [reason, setReason] = useState('');
@@ -109,9 +110,15 @@ function OrderReadiness({ so, onChanged }) {
                 ? <button className="btn btn-s" onClick={() => setAlloc(l)}>Allocate roll</button> : null }]} />
           </Loading>
         </V2Panel>
-        <V2Panel title="Production runs of this order">
-          <Table rows={o.runs} rowKey={(r) => r.id} onRow={() => nav('/ops/planner')} empty="No runs planned yet."
-            cols={[{ label: 'Run', key: 'runNo' }, { label: 'Quantity', render: (r) => num(r.qty) }, { label: 'Status', render: (r) => <Status value={r.status} /> }]} />
+        <V2Panel title={o.prodNo ? `Production order ${o.prodNo}` : 'Production order parts'}
+          sub="Each part (1/n) runs like its own production order. Material is issued part by part — a part can start on what has arrived while the rest is awaited."
+          right={<button className="btn btn-s" onClick={() => nav('/ops/planner')}>3-Day Planner →</button>}>
+          <Loading state={parts}>
+            {!(parts.data || []).length ? <div className="v6-empty">No part planned yet. Plan a quantity above — each plan becomes the next part of this order's production order.</div> : (
+              <div className="v6-parts">
+                {parts.data.map((pt) => <PartCard key={pt.id} pt={pt} />)}
+              </div>)}
+          </Loading>
         </V2Panel>
         <Confirm open={bomDlg} title={`Approve the BOM of ${so}`} busy={act.busy} confirmLabel="Approve BOM"
           onClose={() => setBomDlg(false)}
@@ -174,5 +181,34 @@ export function PlanDialog({ order, onClose, onDone }) {
           { label: 'Result', render: (o) => o.scheduled ? <Status value="APPROVED" /> : <span className="v6-muted">{o.reason}</span> }]} />
       </div>)}
     </Confirm>
+  );
+}
+
+const PART_MAT = { ISSUED: ['Material issued', 'ok'], PARTLY_ISSUED: ['Part of the material issued', 'part'], NOT_ISSUED: ['Material not issued yet', 'none'], NO_BOM: ['No BOM lines', 'none'] };
+
+/** One split part of the production order and its material: required for the part, issued net of returns, still short. */
+function PartCard({ pt }) {
+  const [label, tone] = PART_MAT[pt.materialStatus] || [pt.materialStatus, 'none'];
+  return (
+    <div className={'v6-part-card ' + tone}>
+      <div className="v6-part-head">
+        <div><b>{prodLabel(pt)}</b><div className="v6-muted">{pt.runNo} · {num(pt.qty)} units</div></div>
+        <div className="v6-part-tags"><Status value={pt.status} /><span className={'v6-mat-tag ' + tone}>{label}</span></div>
+      </div>
+      {pt.material.length > 0 && <table className="v6-table v6-part-mat">
+        <thead><tr><th>Item</th><th>Required</th><th>Issued</th><th>Short</th></tr></thead>
+        <tbody>{pt.material.map((m) => {
+          const req = Number(m.required) || 0;
+          const pct = req > 0 ? Math.min(100, Math.round((Number(m.issuedNet) || 0) * 100 / req)) : 0;
+          return (
+            <tr key={m.itemId}>
+              <td><b>{m.itemCode}</b><div className="v6-muted">{m.itemName}</div></td>
+              <td>{num(m.required, 3)} {m.uom || ''}</td>
+              <td><div className="v6-bar" title={`${pct}% issued`}><i style={{ width: pct + '%' }} /></div>{num(m.issuedNet, 3)}</td>
+              <td>{Number(m.short) > 0 ? <b className="v6-warn-text">{num(m.short, 3)}</b> : <span className="v6-muted">—</span>}</td>
+            </tr>);
+        })}</tbody>
+      </table>}
+    </div>
   );
 }

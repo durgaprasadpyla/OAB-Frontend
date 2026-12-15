@@ -225,11 +225,12 @@ function RouteTab({ route }) {
   return (<>
     <div className="v6-steps" style={{ marginBottom: 10 }}>
       <b>{route.routeName}</b>
-      {route.stages.map((s) => <span key={s.seq} className="step">{s.seq}. {s.departmentName} <small className="v6-muted">{s.operationKey}</small></span>)}
+      {route.stages.map((s) => <span key={s.seq} className="step">{s.seq}. {s.departmentName}{s.optionCode && <b className="v6-opt-code" style={{ marginLeft: 6 }}>{s.optionCode}</b>} <small className="v6-muted">{s.optionName || s.operationKey}</small></span>)}
     </div>
     <Table rows={route.stages} cols={[
       { label: 'Seq', key: 'seq' }, { label: 'Operation key', key: 'operationKey' }, { label: 'Operation', key: 'departmentName' },
-      { label: 'Depends on', render: (s) => (deps[s.seq] || []).map(name).join(' + ') || 'None (first operation)' },
+      { label: 'Route option', render: (s) => (s.optionCode ? `${s.optionCode} ${s.optionName || ''}` : '—') },
+      { label: 'Depends on', render: (s) => (deps[s.seq] || []).map(name).join(' + ') || (s.seq === route.stages[0].seq ? 'None (first operation)' : 'None — starts alongside the others') },
       { label: 'Eligible machines', render: (s) => route.machines.filter((m) => m.departmentId === s.departmentId && (m.stageSeq == null || m.stageSeq === s.seq) && m.eligible)
         .map((m) => `${m.machineCode}${m.speed ? ` (${m.speed} ${m.speedUom || ''})` : ''}`).join(', ') || '—' }]} />
     {route.jobSetupMin != null && <p className="v6-muted">Job setup time: {route.jobSetupMin} min</p>}

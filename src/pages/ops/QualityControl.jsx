@@ -4,7 +4,7 @@
 // operation, FG. Rejected output never enters stock.
 import { useState } from 'react';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 /** Readable names for the machine-sheet targets: "Film thickness (µm)", "Station 2 · Ink color". */
@@ -57,7 +57,7 @@ export default function QualityControl() {
       <V2Panel title="QC release register">
         <Loading state={st}>
           <Table rows={rows} rowKey={(r) => r.id} empty="No production output awaiting QC." cols={[
-            { label: 'Order', render: (p) => <><b>{p.poNo}</b><div className="v6-muted">SO {p.so}</div></> },
+            { label: 'Order', render: (p) => <><b>{p.poNo}</b><div className="v6-muted">SO {p.so}{p.prodNo ? ` · ${prodLabel(p)}` : ''}</div></> },
             { label: 'JSS / operation', render: (p) => `${p.spec} v${p.jssVersion} · ${p.operationKey}` },
             { label: 'Reported good', render: (p) => num(p.reportedGood) }, { label: 'QC hold', render: (p) => num(p.reportedQcHold) },
             { label: 'Setup', render: (p) => num(p.reportedSetup) }, { label: 'Waste', render: (p) => num(p.reportedWaste) },

@@ -15,8 +15,8 @@ import JssPlanningPanel from '../components/JssPlanningPanel.jsx';
 
 // Stateful fetch mock: PUT /config updates the stored config; GET /A1 reflects it,
 // auto-resolving the route from the dispatch type (Pouch -> route 200 -> Printing, Pouching).
-function installFetch() {
-  let cfg = { dispatchTypeId: null, routeId: null };
+function installFetch(initial) {
+  let cfg = { dispatchTypeId: null, routeId: null, ...(initial || {}) };
   let machines = [];
   let savedBom = [];
   const routeDeps = (routeId) => (routeId === 200
@@ -164,6 +164,21 @@ describe('JssPlanningPanel', () => {
   // from the JSS (auto-aligned to the matching form, no manual dropdown), the BOM
   // base UOM auto-picks from that form as a dropdown, and every machine row offers
   // a speed-unit choice defaulting by department (pcs/min for pouching).
+  // 15.12: the automatic dispatch-form save happens just by opening the JSS. It sent the form alone,
+  // so the server swapped the JSS's route for the form's default (or cleared it) — which, with
+  // JSS versions, opened a new version with the Route awaiting approval and held up new orders.
+  it('opening a routed JSS keeps its route when the dispatch form is aligned', async () => {
+    installFetch({ dispatchTypeId: null, routeId: 201 });
+    render(<JssPlanningPanel />);
+    await waitFor(() => expect(screen.getByLabelText('JSS Spec')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('JSS Spec'), { target: { value: 'A2' } });
+    await waitFor(() => {
+      const puts = globalThis.fetch.mock.calls.filter(([u, o]) => String(u).endsWith('/api/jss/A2/config') && (o?.method || '').toUpperCase() === 'PUT');
+      expect(puts.length).toBeGreaterThan(0);
+      expect(JSON.parse(puts[0][1].body)).toEqual({ dispatchTypeId: 100, routeId: 201 });
+    });
+  });
+
   it('reads the dispatch form from the JSS, auto-picks the base UOM and offers speed units', async () => {
     render(<JssPlanningPanel />);
     await waitFor(() => expect(screen.getByLabelText('JSS Spec')).toBeInTheDocument());

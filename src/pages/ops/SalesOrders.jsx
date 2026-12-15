@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
 import { OPS_ROLES } from '../../lib/roles.js';
-import { v6, useLoad, num } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num } from '../../lib/v6.js';
 import { Loading, Status, Table } from './ui.jsx';
 
 export default function SalesOrders() {
@@ -69,7 +69,7 @@ function Reconciliation({ so, onReadiness }) {
           </div>
           {(r.runs || []).map((run) => (
             <div key={run.id} style={{ marginBottom: 10 }}>
-              <div className="v6-row"><b>{run.runNo}</b><span className="v6-muted">{num(run.qty)} planned · JSS v{run.jssVersion}</span><Status value={run.status} /></div>
+              <div className="v6-row"><b>{prodLabel(run)}</b><span className="v6-muted">{run.prodNo ? `${run.runNo} · ` : ''}{num(run.qty)} planned · JSS v{run.jssVersion}</span><Status value={run.status} /></div>
               <Table rows={run.operations} cols={[{ label: 'Order', key: 'poNo' }, { label: 'Operation', key: 'operationKey' }, { label: 'Planned', render: (o) => num(o.planned) },
                 { label: 'Good', render: (o) => num(o.good) }, { label: 'Waste', render: (o) => num(o.waste) }, { label: 'Rejected', render: (o) => num(o.reject) },
                 { label: 'QC accepted', render: (o) => num(o.accepted) }, { label: 'Posted', render: (o) => o.posted || '—' }, { label: 'Status', render: (o) => <Status value={o.status} /> }]} />

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 
 export default function Execution() {
@@ -40,7 +40,7 @@ export default function Execution() {
       <V2Panel title="Operator execution board">
         <Loading state={st}>
           <Table rows={rows} rowKey={(r) => r.id} empty="No released production orders." cols={[
-            { label: 'Order / SO', render: (p) => <><b>{p.poNo}</b><div className="v6-muted">{p.so} · {p.operationKey}</div></> },
+            { label: 'Order / SO', render: (p) => <><b>{p.poNo}</b><div className="v6-muted">{p.so} · {p.operationKey}{p.prodNo ? ` · ${prodLabel(p)}` : ''}</div></> },
             { label: 'Machine / slot', render: (p) => <>{p.machineCode}<div className="v6-muted">{p.planDate} · {hhmm(p.startMin)}–{hhmm(p.endMin)}</div></> },
             { label: 'Planned', render: (p) => num(p.plannedQty) },
             { label: 'Can work', render: (p) => num(p.inputCap) },

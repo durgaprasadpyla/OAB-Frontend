@@ -4,12 +4,15 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
-import { v6, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
+import { v6, prodLabel, useLoad, num, hhmm, idemKey, usePerms } from '../../lib/v6.js';
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import { PlanDialog } from './MaterialReadiness.jsx';
 
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const todayIso = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+
+/** A run is a split part of the order's production order (client 15.12); older runs keep their run number. */
+const runName = (r, first) => (r.prodNo ? prodLabel(r) : `${first ? 'Run' : 'run'} ${r.runNo}`);
 
 export default function PlannerV6() {
   const nav = useNavigate();
@@ -36,11 +39,11 @@ export default function PlannerV6() {
   }, [pos.data, days]);
 
   async function doRelease() {
-    const r = await act.run(() => v6.releaseRun(dlg.run.id, dlg.key), `Run ${dlg.run.runNo} released — ${dlg.run.operationPos.length} production orders created.`);
+    const r = await act.run(() => v6.releaseRun(dlg.run.id, dlg.key), `${runName(dlg.run, true)} released — ${dlg.run.operationPos.length} production orders created.`);
     if (r) { setDlg(null); runs.reload(); pos.reload(); }
   }
   async function doCancel() {
-    const r = await act.run(() => v6.cancelRun(dlg.run.id, reason), `Run ${dlg.run.runNo} cancelled; its quantity is available to plan again.`);
+    const r = await act.run(() => v6.cancelRun(dlg.run.id, reason), `${runName(dlg.run, true)} cancelled; its quantity is available to plan again.`);
     if (r) { setDlg(null); setReason(''); runs.reload(); pos.reload(); orders.reload(); }
   }
 
@@ -100,7 +103,7 @@ export default function PlannerV6() {
           <V2Panel title="Production runs">
             <Loading state={runs}>
               <Table rows={all} rowKey={(r) => r.id} empty="No runs yet." cols={[
-                { label: 'Run', render: (r) => <b>{r.runNo}</b> }, { label: 'SO', key: 'so' }, { label: 'JSS', render: (r) => `${r.spec} v${r.jssVersion}` },
+                { label: 'Production order', render: (r) => <><b className="v6-nowrap">{prodLabel(r)}</b>{r.prodNo && <div className="v6-muted">{r.runNo}</div>}</> }, { label: 'SO', key: 'so' }, { label: 'JSS', render: (r) => `${r.spec} v${r.jssVersion}` },
                 { label: 'Qty', render: (r) => num(r.qty) },
                 { label: 'Operations', render: (r) => r.operationPos.map((p) => `${p.operationKey}@${p.machineCode || '—'} ${String(p.planDate).slice(5, 10)} ${hhmm(p.startMin)}`).join(' → ') },
                 { label: 'Status', render: (r) => <Status value={r.status} /> },
@@ -112,10 +115,10 @@ export default function PlannerV6() {
           </V2Panel>
         </div>
       </div>
-      <Confirm open={!!dlg && dlg.kind === 'release'} title={dlg ? `Release run ${dlg.run.runNo}` : ''} busy={act.busy} confirmLabel="Release run" onConfirm={doRelease} onClose={() => setDlg(null)}>
+      <Confirm open={!!dlg && dlg.kind === 'release'} title={dlg ? `Release ${runName(dlg.run)}` : ''} busy={act.busy} confirmLabel="Release run" onConfirm={doRelease} onClose={() => setDlg(null)}>
         {dlg && <p>Releasing creates {dlg.run.operationPos.length} production orders for {num(dlg.run.qty)} units of {dlg.run.so}, frozen on JSS {dlg.run.spec} v{dlg.run.jssVersion}. Machine slots are checked again before release.</p>}
       </Confirm>
-      <Confirm open={!!dlg && dlg.kind === 'cancel'} danger title={dlg ? `Cancel run ${dlg.run.runNo}` : ''} busy={act.busy} confirmLabel="Cancel run"
+      <Confirm open={!!dlg && dlg.kind === 'cancel'} danger title={dlg ? `Cancel ${runName(dlg.run)}` : ''} busy={act.busy} confirmLabel="Cancel run"
         disabled={!reason.trim()} onConfirm={doCancel} onClose={() => { setDlg(null); setReason(''); }}>
         <Field label="Reason (required)"><textarea rows={2} aria-label="Cancel reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       </Confirm>
