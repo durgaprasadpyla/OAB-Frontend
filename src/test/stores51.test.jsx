@@ -196,7 +196,7 @@ describe('Raw Material on Hand — figures first, filters by the table, Excel of
     await mount();
     await screen.findByText('BLM037');
     const pick = screen.getByLabelText('Filter by item code');
-    expect([...pick.options].map((o) => o.value)).toEqual(expect.arrayContaining(['BLM033', 'BLM037', 'INK099']));
+    expect([...document.querySelectorAll('#onhand-item-codes option')].map((o) => o.value)).toEqual(expect.arrayContaining(['BLM033', 'BLM037', 'INK099']));
     fireEvent.change(pick, { target: { value: 'BLM037' } });
     await waitFor(() => expect(screen.queryByText('BLM034')).toBeNull());
     expect(screen.getByText('BLM037')).toBeInTheDocument();

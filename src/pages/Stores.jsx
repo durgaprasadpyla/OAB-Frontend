@@ -133,6 +133,37 @@ export function isKgUom(u) {
 // read-only there, but item codes can be deleted and the stock of deleted codes moved
 // or written off. `removeFromMaster(code)` takes the code out of the Item Master too,
 // so the item catch-up does not bring it back.
+// 17.12: "BLM 256", "blm-256" and "BLM256" are the same code — spaces, dashes, dots
+// and slashes are ignored when a code or sticker number is typed.
+export const squash = (v) => String(v == null ? '' : v).toLowerCase().replace(/[\s\-./_]/g, '');
+
+/** The item-code box: the exact code, or any code containing what was typed. */
+export function codeMatches(code, typed) {
+  const t = squash(typed);
+  if (!t) return true;
+  return squash(code).includes(t);
+}
+
+/**
+ * One search box for the Stock on Hand board: the item code (BLM 256), the internal
+ * sticker number of any roll (BLMU 2347), or words of the description / material.
+ * Returns whether the item matches and which of its rolls the search named.
+ */
+export function searchHit(r, typed, internalCodes) {
+  const t = String(typed || '').trim().toLowerCase();
+  if (!t) return { hit: true, rolls: [] };
+  const tt = squash(t);
+  const codes = internalCodes || [];
+  // a sticker number always carries digits — "film" must not match every roll
+  const rolls = tt && /\d/.test(tt) ? codes.filter((c) => squash(c).includes(tt)) : [];
+  if (rolls.length) return { hit: true, rolls };
+  if (tt && squash(r.code).includes(tt)) return { hit: true, rolls: [] };
+  // description: every word typed must appear, in any order ("antifog 320")
+  const hay = [r.code, r.name, r.materialType, r.subGroup, r.specialtyName, r.microns].map((v) => String(v || '').toLowerCase()).join(' ');
+  const words = t.split(/\s+/).filter(Boolean);
+  return { hit: words.every((w) => hay.includes(w)), rolls: [] };
+}
+
 export function OnHand({ flash: flashProp, readOnly = false, manage = false, removeFromMaster }) {
   const flashRef = useRef(flashProp);
   flashRef.current = flashProp;
@@ -199,7 +230,7 @@ export function OnHand({ flash: flashProp, readOnly = false, manage = false, rem
       const raw = await storesApi.allUnits(false);
       const all = Array.isArray(raw) ? raw : [];
       const m = {};
-      all.forEach((u) => { const k = String(u.itemId); (m[k] = m[k] || []).push(String(u.internalCode || '').toLowerCase()); });
+      all.forEach((u) => { if (u.internalCode) { const k = String(u.itemId); (m[k] = m[k] || []).push(String(u.internalCode)); } });
       setCodesByItem(m);
     } catch { /* the code search is an extra, never a blocker */ }
   }, [flash]);
@@ -296,19 +327,19 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
     const others = { fMat, fSub, fSpec, fMic, fDept, fCode };
     others[{ materialType: 'fMat', subGroup: 'fSub', specialtyName: 'fSpec', microns: 'fMic', departmentName: 'fDept', code: 'fCode' }[key]] = '';
     const pool = rows.filter((r) => (
-      (!others.fMat || String(r.materialType || '') === others.fMat)
+      (!others.fCode || codeMatches(r.code, others.fCode))
+      && (!others.fMat || String(r.materialType || '') === others.fMat)
       && (!others.fSub || String(r.subGroup || '') === others.fSub)
       && (!others.fSpec || String(r.specialtyName || '') === others.fSpec)
       && (!others.fMic || String(r.microns || '') === others.fMic)
       && (!others.fDept || String(r.departmentName || '') === others.fDept)
-      && (!others.fCode || String(r.code || '') === others.fCode)
     ));
     const chosen = { materialType: fMat, subGroup: fSub, specialtyName: fSpec, microns: fMic, departmentName: fDept, code: fCode }[key];
     const set = new Set(pool.map((r) => String(r[key] || '').trim()).filter(Boolean));
     if (chosen) set.add(chosen);
     const list = [...set];
     const numeric = list.every((v) => v !== '' && Number.isFinite(Number(v)));
-    return numeric ? list.sort((a, b) => Number(a) - Number(b)) : list.sort((a, b) => a.localeCompare(b));
+    return numeric ? list.sort((a, b) => Number(a) - Number(b)) : list.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   };
   const visible = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -318,16 +349,31 @@ It has no stock. It is removed from the Item Master and stops being offered anyw
       if (fSpec && String(r.specialtyName || '') !== fSpec) return false;
       if (fMic && String(r.microns || '') !== fMic) return false;
       if (fDept && String(r.departmentName || '') !== fDept) return false;
-      if (fCode && String(r.code || '') !== fCode) return false;
+      if (fCode && !codeMatches(r.code, fCode)) return false;
       if (fStatus && !num(((r.byStatus || {})[fStatus] || {}).qty)) return false;
       if (!t) return true;
-      if ([r.code, r.name, r.materialType, r.subGroup, r.specialtyName].some((v) => String(v || '').toLowerCase().includes(t))) return true;
-      // the internal (sticker) code of any roll of this item — "BLMU-332", "332", "u-33"
-      const codes = codesByItem[String(r.id)] || [];
-      const tt = t.replace(/[\s-]/g, '');
-      return codes.some((c) => c.includes(t) || c.replace(/[\s-]/g, '').includes(tt));
+      return searchHit(r, t, codesByItem[String(r.id)]).hit;
     });
   }, [rows, q, fMat, fSub, fSpec, fMic, fDept, fCode, fStatus, codesByItem]);
+  // 17.12: the rolls whose sticker number the search found, shown on the item's row
+  // and highlighted when it is opened — "BLMU 2347" says which roll, not only which item.
+  const rollHits = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const m = {};
+    if (!t) return m;
+    visible.forEach((r) => { const h = searchHit(r, t, codesByItem[String(r.id)]).rolls; if (h.length) m[r.id] = h; });
+    return m;
+  }, [visible, q, codesByItem]);
+  // One roll found by its sticker number: open its item straight away.
+  const autoOpened = useRef('');
+  useEffect(() => {
+    const ids = Object.keys(rollHits);
+    const key = q.trim().toLowerCase();
+    if (ids.length === 1 && rollHits[ids[0]].length === 1 && autoOpened.current !== key) {
+      const r = visible.find((x) => String(x.id) === ids[0]);
+      if (r && open !== r.id) { autoOpened.current = key; expand(r); }
+    }
+  }, [rollHits]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // With a disposition chosen the figures answer the question that was asked —
   // "the amount that is in the moving stocks, non-moving stocks, rejected stocks or
@@ -488,7 +534,7 @@ Reason (optional):`, '');
         <div className="v2-panel-title">
           <div><h2>Material on hand <span className="tag tgr">{totals.items}</span></h2></div>
           <div className="v2-actions">
-            <input className="v2-search" placeholder="Search item / code / internal code (BLMU-…)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" style={{ minWidth: 280 }} />
+            <input className="v2-search" placeholder="Search BLM 256, BLMU 2347 or description…" title="Item code (BLM 256), internal / sticker code (BLMU 2347) or words of the description" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" style={{ minWidth: 380 }} />
           </div>
         </div>
         <div className="v2-pad">
@@ -550,13 +596,22 @@ Reason (optional):`, '');
       )}
         </div>
       <div className="fbar" style={{ flexWrap: 'wrap', margin: 0, padding: '0 18px 12px' }}>
-        <select value={fCode} onChange={(e) => setFCode(e.target.value)} aria-label="Filter by item code">
-          <option value="">All item codes</option>
-          {opts('code').map((v) => {
-            const it = rows.find((x) => String(x.code) === v);
-            return <option key={v} value={v}>{v}{it && it.name ? ` — ${it.name}` : ''}</option>;
-          })}
-        </select>
+        {/* 17.12: "that search bar should also have a text-to-type feature" — type
+            BLM 256 (spaces and dashes don't matter) or pick from the list, sorted by number. */}
+        <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+          <input list="onhand-item-codes" value={fCode} onChange={(e) => setFCode(e.target.value)}
+            placeholder="Item code — type BLM 256…" aria-label="Filter by item code" style={{ width: 190, paddingRight: fCode ? 22 : undefined }} />
+          {fCode && (
+            <button type="button" aria-label="Clear item code" title="Clear" onClick={() => setFCode('')}
+              style={{ position: 'absolute', right: 4, border: 0, background: 'none', cursor: 'pointer', color: 'var(--i3)', fontSize: 13 }}>✕</button>
+          )}
+          <datalist id="onhand-item-codes">
+            {opts('code').map((v) => {
+              const it = rows.find((x) => String(x.code) === v);
+              return <option key={v} value={v}>{it && it.name ? it.name : ''}</option>;
+            })}
+          </datalist>
+        </span>
         <select value={fMat} onChange={(e) => setFMat(e.target.value)} aria-label="Filter by material">
           <option value="">All materials</option>{opts('materialType').map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
@@ -615,7 +670,13 @@ Reason (optional):`, '');
               <Fragment key={r.id}>
                 <tr className={r.belowMsl ? 'hi' : undefined} style={{ cursor: 'pointer' }} onClick={() => expand(r)}>
                   <td style={{ textAlign: 'center', color: 'var(--i3)' }}>{open === r.id ? '▼' : '▶'}</td>
-                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--blu)' }}>{r.code}</td>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--blu)' }}><span>{r.code}</span>
+                    {rollHits[r.id] && (
+                      <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--i2)', whiteSpace: 'normal' }} aria-label={`Rolls found for ${r.code}`}>
+                        roll {rollHits[r.id].slice(0, 3).join(', ')}{rollHits[r.id].length > 3 ? ` +${rollHits[r.id].length - 3}` : ''}
+                      </div>
+                    )}
+                  </td>
                   <td style={{ fontSize: 11, whiteSpace: 'normal' }}>{r.name}</td>
                   <td style={{ fontSize: 11 }}>{r.materialType || '—'}</td>
                   <td style={{ fontSize: 11 }}>{r.subGroup || '—'}</td>
@@ -662,7 +723,8 @@ Reason (optional):`, '');
                           </tr></thead>
                           <tbody>
                             {units.map((u) => (
-                              <tr key={u.id}>
+                              <tr key={u.id} style={(rollHits[r.id] || []).includes(u.internalCode) ? { background: '#fff4cc', boxShadow: 'inset 3px 0 0 #e0a800' } : undefined}
+                                aria-current={(rollHits[r.id] || []).includes(u.internalCode) ? 'true' : undefined}>
                                 <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{u.internalCode}
                                   {u.parentUnitId ? (
                                     <button type="button" className="tag tb" style={{ fontSize: 9, marginLeft: 4, cursor: 'pointer', border: 0 }}
@@ -670,6 +732,7 @@ Reason (optional):`, '');
                                       aria-label={`Where ${u.internalCode} came from`} onClick={() => setTraceOf(u)}>split ↗</button>
                                   ) : null}
                                   <StickerButton code={u.internalCode} style={{ marginLeft: 4 }} />
+                                  {(rollHits[r.id] || []).includes(u.internalCode) && <span className="tag ty" style={{ fontSize: 9, marginLeft: 4 }}>found</span>}
                                 </td>
                                 <td style={{ fontSize: 11 }}>{u.supplier || '—'}</td>
                                 <td style={{ fontSize: 11 }}>{u.supplierCode || '—'}</td>
