@@ -219,6 +219,27 @@ and cannot be uploaded. Download with **⬇ PDF** / **⬇ Excel**.
 
 ---
 
+## ⚙ Operations — route options and daily-report sign-off
+
+**Route options** (Operations → Routes & Operations → **Route options** tab). The client's list of
+operations, grouped 1 BLOWN … 10 PACKING, each with a code (1A, 2A … 10D), a name, a department and
+optionally a machine. Only the Super Admin changes it:
+- **＋ Add option** adds one: pick an existing group (the code follows on, e.g. 2E) or start a new
+  group with its **Group name**, then the **Option name**, department and machine (machines are
+  narrowed to the department).
+- **Edit** changes the name, department or machine. **Switch off** hides an option from new route
+  steps; steps already using it keep it. **Switch on** brings it back.
+- On the **Routes** tab, each step's **Route option** picker offers only the options of that step's
+  department. Choosing one sets the step's operation (e.g. PRINTING_2A), which decides the machine
+  data sheet template. A route with production orders in progress cannot be changed — create a new route for the revised operations.
+- Options whose department did not exist when the list was loaded (Diecut 8A–8C, Packing 10A–10D)
+  have no department yet: set one with **Edit** before using them on a route.
+
+**Daily Production Report – Printing.** Who may press **Mark checked** and **Approve** is set on the
+Permissions tab: *Check daily production reports* (PM and PPC by default) and *Approve daily
+production reports* (Super Admin only by default). Nobody checks or approves a report they prepared,
+and the checker cannot also approve it — so if you mark a report checked, someone else must approve it.
+
 ## Common questions
 
 **A user says a button or tab is missing.**

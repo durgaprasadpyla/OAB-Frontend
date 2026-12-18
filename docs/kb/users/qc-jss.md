@@ -408,9 +408,21 @@ workspace, which shows only the pages your login is allowed to see:
     Editing **approved** specifications sends the Specifications tab back for approval, and new
     sales orders for that JSS wait until it is approved again — the form says so before you save.
     Open orders on the JSS pick up a changed customer, job name, dispatch form or job type.
-  Whoever submitted a tab cannot approve it themselves. Approval opens two gates:
+  Whoever submitted a tab cannot approve it themselves. Approval opens three checkpoints, shown
+  as tiles above the tab:
   - **Gate 1 · Specifications + Route** permits sales orders.
-  - **Gate 2 · BOM + Machine Data Sheet** permits Ready to Produce.
+  - **Material check · BOM** (Specifications + Route + BOM) permits the material check and
+    allocation on Material Readiness.
+  - **Gate 2 · BOM + Machine Data Sheet** (all four tabs) permits planning and production release.
+  - **Route (Tab 2).** Each step of the route carries a **route option** from the client's list —
+    1A BLOWN - A, 2A PRINT-CI - SOMA, 3A LAMI - SOLVENT … 10D PACK - LAB/SLV-BOX. The code shows
+    beside the step (for example 2A → 3A → 6G) and in the **Route option** column. A step with no
+    prerequisite that is not the first reads **"None — starts alongside the others"**: it runs at
+    the same time as the other steps (for example Blown alongside Printing).
+  - **BOM (Tab 3).** Below the BOM lines, **Specifications (Part A), for reference** shows the
+    job's specification — substrates, material, speciality, micron, film width and GSM — so the BOM
+    can be entered without opening another screen. Nothing is filled into the BOM from it; every
+    BOM line is entered by hand.
   - **Machine Data Sheet (Tab 4)** is each machine's setting sheet for the job — film and roll
     width, print repeat, tensions, solvent ratios, temperatures and, for printing, ink / anilox /
     viscosity per station. It is printed on the production order's job card. It does not hold
@@ -418,9 +430,13 @@ workspace, which shows only the pages your login is allowed to see:
     Super Admin has approved that machine's template (Routes & Operations → Machine document
     templates); until then the values can still be entered and saved.
 - **Quality Control** (QC only). Decide on QC holds (**Inspect / decide**) and
-  **Complete → stock**.
+  **Complete → stock**. The accepted quantity can be up to the operator's **good + QC hold**
+  quantity: output the operator was unsure of and put on QC hold is QC's to accept or reject.
 - **Master Reviews.** Post-production reconfirmation of the master data (**QC
   reconfirm**).
+- **Routes & Operations.** Shows each route's steps. Only the **Super Admin** picks a step's route
+  option (a step offers only the options of its own department; switched-off options are hidden)
+  and maintains the **Route options** tab — see [superadmin.md](superadmin.md).
 
 ---
 

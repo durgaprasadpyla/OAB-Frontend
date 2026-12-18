@@ -343,6 +343,17 @@ The **⚙ Operations** link opens the step-by-step workspace. The planning login
 
 In this workspace, releasing a planned run creates **one production order per route operation**. Operators **Start**, **Pause**, **Resume** and **Stop / DPR** each production order on the **Production Execution** page.
 
+**Split production orders (1/n).** A sale order gets one production order number, **BLM/Prod/26/004** (the financial year and the next number). Planning the order in parts makes each planned run one part of it: **BLM/Prod/26/004 (1/2)**, **(2/2)**. Each part is handled like any other production order.
+- The label shows on the Planner, Production Orders, Production Execution, Quality Control and Sales Orders pages, and under the SO number on the **OAB sheet** ("split 1/2 · 2/2"; hover for each part's quantity and status).
+- Cancelling a part renumbers the parts left: the old (2/2) becomes (1/1).
+- **Material Readiness** shows a **Production order …** panel with one card per part: each item's required, issued and short quantity, and whether that part's material is issued, partly issued or not issued. A part can be issued what has arrived while the rest is awaited.
+
+**Stop — what the operator enters.** **Good quantity**, **QC hold quantity** (output the operator is not sure of — QC decides), **Setup quantity**, **Waste** and **Rejected**.
+- The total cannot exceed what the order could work on ("Total entered … of … this order can use").
+- Waste or rejected needs a production note.
+- Setup quantity is counted as wastage in the production figures.
+- When the roll-wise **Production sheet / DPR** tab has quantities, good, waste and rejected must match it.
+
 **Daily Production Report – Printing (BLM/PRD/F/05).** A printing production order has a **Daily report – Printing** tab, laid out like the paper form. There is one report per date and shift (A, B or G).
 - **＋ New report** fills in the rolls issued to the order, its machine, substrate, width, thickness and the colours of its machine data sheet. Change anything that differs on the day.
 - Enter the job times, power readings, input rolls, output rolls (flag OF / OS / MS / SJ / IM with details), wastage by type, downtime by code (1–10), the team, remarks and reconciliation.

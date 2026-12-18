@@ -16,6 +16,10 @@ Terms used across the OAB / BloomFlex screens and this knowledge base.
 | **UOM** | Unit of measure. **Rolls are always counted in metres**; "Kgs" means weight. |
 | **BOM** | Bill of materials: the recipe of items per department needed to make a spec, entered in QC → Route and BOM. |
 | **Route / Stage** | The ordered departments a job passes through (e.g. Printing → Lamination 1 → Lamination 2 → Slitting → Pouching). Each stage is planned separately. |
+| **Route option** | One operation from the client's list, with a code: **1A** BLOWN - A, **2A** PRINT-CI - SOMA … **10D** PACK - LAB/SLV-BOX. Each step of a route picks one, and it decides the machine data sheet template. Maintained by the Super Admin. |
+| **Production order number (BLM/Prod)** | The number a sale order's production gets, e.g. **BLM/Prod/26/004** (financial year, then the next number). Planned in parts, each part is **(1/n) … (n/n)** and handled like any other production order. |
+| **Operation production order (OPO)** | One route operation of one planned part, e.g. **OPO-000004-01**: started, stopped, QC-checked and completed on its own. |
+| **Daily Production Report – Printing** | The client's form BLM/PRD/F/05 on a printing production order: one per date and shift, input and output rolls in kg and metres, wastage, downtime, prepared → checked → approved. |
 | **Department** | A production area (Printing, Lamination, Slitting, Pouching, Film Extrusion, Packing…); machines and BOM lines belong to one. |
 | **Ready to Plan** | PLAN's declaration that an SO may be planned: **✓ Ready to Plan — Full** or **◐ Ready to Plan — Partial** (a ready quantity in metres), locked until the order's BOM is approved. **✕ Not Ready…** records the reason and a tentative date. |
 | **Coverage %** | How much of an SO's measured BOM lines are covered by allocated material. Inks with no free stock are "mixed on the spot" and skipped. |
