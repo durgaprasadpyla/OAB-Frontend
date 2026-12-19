@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useData } from '../data.jsx';
 import { useAuth } from '../auth.jsx';
 import { masterApi, purchaseApi } from '../api.js';
@@ -150,7 +150,17 @@ const TABS = [
 
 /** Purchase Admin — P Dashboard. Native port of the legacy purchadmin tab. */
 export default function PDashboard() {
-  const [tab, setTab] = useState('po');
+  const [tab, setTabRaw] = useState('po');
+  // 19.12: suppliers added on the ASL tab "vanished" after a visit to the Item Master —
+  // leaving the tab threw away whatever had not been saved, without a word.
+  const aslDirty = useRef(false);
+  const setTab = (k) => {
+    if (k === tab) return;
+    if (tab === 'asl' && aslDirty.current
+      && !window.confirm('The Approved Supplier List has changes that are not saved yet.\n\nLeave this tab and lose them? (Cancel, then click “💾 Save ASL” to keep them.)')) return;
+    aslDirty.current = false;
+    setTabRaw(k);
+  };
   return (
     <div id="app">
       <div className="pg-ttl">📦 P Dashboard</div>
@@ -161,7 +171,7 @@ export default function PDashboard() {
         ))}
       </div>
       {tab === 'po' && <POTracking />}
-      {tab === 'asl' && <ASLEditor />}
+      {tab === 'asl' && <ASLEditor onDirty={(d) => { aslDirty.current = d; }} />}
       {tab === 'im' && <ItemMaster />}
       {tab === 'stock' && <StockOnHandTab />}
       {tab === 'price' && <PriceTrends />}
@@ -457,10 +467,21 @@ const blankSupplier = () => ({ company: '', contact: '', phone: '', contact2: ''
 const supLabel = { fontSize: 11.5, color: 'var(--i2)', fontWeight: 700, display: 'block', marginBottom: 2 };
 const supInput = { width: '100%', fontSize: 13, height: 32 };
 
-function ASLEditor() {
+function ASLEditor({ onDirty } = {}) {
   const { mods, save } = useData();
   const purchase = mods.purchase || {};
-  const [rows, setRows] = useState(() => clone(arr(purchase.asl)));
+  const [rows, setRowsRaw] = useState(() => clone(arr(purchase.asl)));
+  // Every edit marks the list unsaved until it is persisted; the P Dashboard asks
+  // before the tab is left, and the browser before the page is closed.
+  const [dirty, setDirty] = useState(false);
+  const setRows = useCallback((u) => { setRowsRaw(u); setDirty(true); }, []);
+  useEffect(() => { if (onDirty) onDirty(dirty); }, [dirty, onDirty]);
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const [q, setQ] = useState('');
   const [statFil, setStatFil] = useState('');
   const [busy, setBusy] = useState(false);
@@ -569,19 +590,19 @@ function ASLEditor() {
     flash('g', `✓ ${company} removed. Click “Save ASL” to persist.`);
   }
 
+  // Persist the given list (the whole ASL) — shared by "Save ASL" and "Save Supplier".
+  async function persist(list) {
+    const cleaned = list.map((r) => ({ ...r, basicPrice: r.basicPrice === '' || r.basicPrice == null ? '' : num(r.basicPrice) }));
+    const identities = identityByCode(cleaned, { onlyFilled: true });
+    const nextExtra = applyIdentity(arr(purchase.itemsExtra), identities);
+    await save('purchase', { ...purchase, asl: cleaned, itemsExtra: nextExtra });
+    setDirty(false);
+  }
+
   async function saveAll() {
     setBusy(true);
     try {
-      const cleaned = rows.map((r) => ({ ...r, basicPrice: r.basicPrice === '' || r.basicPrice == null ? '' : num(r.basicPrice) }));
-      // An item's identity edited HERE has to reach the Item Master too. Without it the
-      // edit looked saved and changed nothing downstream: the item sync reads
-      // itemsExtra first, so the Item Master's older copy kept winning in the Stores
-      // GRN, the stock list and the BOM. Only fields this row actually carries are
-      // pushed across, so a supplier row that never held (say) a department cannot
-      // blank the one the Item Master knows.
-      const identities = identityByCode(cleaned, { onlyFilled: true });
-      const nextExtra = applyIdentity(arr(purchase.itemsExtra), identities);
-      await save('purchase', { ...purchase, asl: cleaned, itemsExtra: nextExtra });
+      await persist(rows);
       flash('g', '✓ Approved Supplier List saved.');
     } catch (e) { flash('r', 'Save failed: ' + e.message); } finally { setBusy(false); }
   }
@@ -600,7 +621,7 @@ function ASLEditor() {
   }
 
   // ── Add New Supplier ──
-  function saveNewSupplier() {
+  async function saveNewSupplier() {
     const name = String(newSup.company || '').trim();
     if (!name) { flash('r', 'Company name is required.'); return; }
     if (groups.some((g) => g.company.toLowerCase() === name.toLowerCase())) { flash('r', `"${name}" already exists — add items to it instead.`); return; }
@@ -608,10 +629,20 @@ function ASLEditor() {
     row.company = name;
     ASL_SUP_FIELDS.forEach((f) => { row[f] = String(newSup[f] || '').trim(); });
     if (newCerts.length) row.certs = newCerts.slice();
-    setRows((rs) => [row, ...rs]); // new supplier group appears at the top
-    setNewOpen(false); setNewSup(blankSupplier()); setNewCerts([]);
-    setCollapsed((c) => ({ ...c, [name]: false }));
-    flash('g', `✓ ${name} added — add its items below, then Save ASL.`);
+    // 19.12: "Save Supplier" SAVES — it used to only put the supplier on screen and
+    // wait for "Save ASL", so a supplier added and then left behind for the Item
+    // Master was gone. The new group appears at the top.
+    const next = [row, ...rows];
+    setRows(next);
+    setBusy(true);
+    try {
+      await persist(next);
+      setNewOpen(false); setNewSup(blankSupplier()); setNewCerts([]);
+      setCollapsed((c) => ({ ...c, [name]: false }));
+      flash('g', `✓ ${name} saved to the Approved Supplier List. Add its items below and click “Save ASL”.`);
+    } catch (e) {
+      flash('r', `${name} could not be saved: ${e.message} — it is on screen; click “Save ASL” to try again.`);
+    } finally { setBusy(false); }
   }
   async function pickNewCerts(fileList) {
     const { docs, errors } = await readAttachments(fileList);
@@ -629,7 +660,7 @@ function ASLEditor() {
     if (idx < 0) return;
     const next = rows.map((r, j) => (j === idx ? { ...r, certs: [...arr(r.certs), ...docs] } : r));
     setRows(next);
-    try { await save('purchase', { ...purchase, asl: next }); flash('g', `✓ ${docs.length} document(s) attached.`); }
+    try { await save('purchase', { ...purchase, asl: next }); setDirty(false); flash('g', `✓ ${docs.length} document(s) attached.`); }
     catch (e) { flash('r', 'Save failed: ' + e.message); }
   }
   async function deleteCert(company, ci) {
@@ -639,7 +670,7 @@ function ASLEditor() {
     if (!window.confirm(`Remove "${cur[ci] ? cur[ci].name : 'this document'}"?`)) return;
     const next = rows.map((r, j) => (j === idx ? { ...r, certs: arr(r.certs).filter((_, k) => k !== ci) } : r));
     setRows(next);
-    try { await save('purchase', { ...purchase, asl: next }); flash('g', '✓ Document removed.'); }
+    try { await save('purchase', { ...purchase, asl: next }); setDirty(false); flash('g', '✓ Document removed.'); }
     catch (e) { flash('r', 'Save failed: ' + e.message); }
   }
 
@@ -675,6 +706,7 @@ function ASLEditor() {
         <span style={{ flex: 1 }} />
         <button className="btn btn-s" onClick={() => setNewOpen((o) => !o)}>{newOpen ? '✕ Cancel' : '＋ Add Supplier'}</button>
         <button className="btn btn-s" onClick={exportXlsx} disabled={!rows.length}>⬇ Export Excel</button>
+        {dirty && <span className="tag ty" role="status" aria-label="Unsaved changes">● Unsaved changes</span>}
         <button className="btn btn-g" onClick={saveAll} disabled={busy}>{busy ? 'Saving…' : '💾 Save ASL'}</button>
       </div>
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
@@ -701,7 +733,7 @@ function ASLEditor() {
                     {f.select.map((v) => <option key={v} value={v}>{v}</option>)}
                   </select>
                 ) : (
-                  <input value={newSup[f.k] ?? ''} onChange={(e) => setNewSup((s) => ({ ...s, [f.k]: e.target.value }))} style={supInput} />
+                  <input value={newSup[f.k] ?? ''} aria-label={f.label} onChange={(e) => setNewSup((s) => ({ ...s, [f.k]: e.target.value }))} style={supInput} />
                 )}
               </div>
             ))}
@@ -721,7 +753,7 @@ function ASLEditor() {
             )}
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
-            <button className="btn btn-g" onClick={saveNewSupplier}>💾 Save Supplier</button>
+            <button className="btn btn-g" onClick={saveNewSupplier} disabled={busy}>{busy ? 'Saving…' : '💾 Save Supplier'}</button>
           </div>
         </div>
       )}
@@ -736,7 +768,9 @@ function ASLEditor() {
         const activeN = g.idxs.filter((i) => (rows[i].status || 'Active') === 'Active').length;
         const summary = [first.contact, first.phone, first.paymentTerms, first.transportCharges ? 'Transport: ' + first.transportCharges : ''].filter(Boolean).join(' · ');
         return (
-          <div key={g.company} style={{ background: 'var(--wh)', border: '1px solid var(--bd)', borderLeft: '3px solid var(--blu)', borderRadius: 6, marginBottom: 6, overflow: 'hidden' }}>
+          // 19.12: keyed by the group's first row, NOT its name — typing in Company Name
+          // renamed the key on every letter, the box was rebuilt and the cursor fell out.
+          <div key={`grp-${g.idxs[0]}`} style={{ background: 'var(--wh)', border: '1px solid var(--bd)', borderLeft: '3px solid var(--blu)', borderRadius: 6, marginBottom: 6, overflow: 'hidden' }}>
             <div onClick={() => toggleCollapse(g.company)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', background: 'var(--bg)' }}>
               <span style={{ fontSize: 10, color: 'var(--i3)' }}>{open ? '▼' : '▶'}</span>
               <span style={{ fontWeight: 700, fontSize: 12.5 }}>{g.company}</span>
@@ -761,7 +795,7 @@ function ASLEditor() {
                           {f.select.map((v) => <option key={v} value={v}>{v}</option>)}
                         </select>
                       ) : (
-                        <input value={first[f.k] ?? ''} onChange={(e) => setSupField(g.company, f.k, e.target.value)} style={supInput} />
+                        <input value={first[f.k] ?? ''} aria-label={`${f.label} for supplier ${g.idxs[0]}`} onChange={(e) => setSupField(g.company, f.k, e.target.value)} style={supInput} />
                       )}
                     </div>
                   ))}
