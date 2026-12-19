@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth.jsx';
-import { pagesFor } from '../../lib/v6.js';
+import { pagesFor, v6 } from '../../lib/v6.js';
 import '../../v2.css';
 import '../../v6-ops.css';
 import OpsDashboard from './OpsDashboard.jsx';
@@ -24,11 +24,13 @@ import DispatchV6 from './DispatchV6.jsx';
 import Invoicing from './Invoicing.jsx';
 import ReportsV6 from './ReportsV6.jsx';
 import RoutesOps from './RoutesOps.jsx';
+import GoLive from './GoLive.jsx';
 
 const ELEMENTS = {
   '': <OpsDashboard />, jss: <JssMaster />, orders: <SalesOrders />, readiness: <MaterialReadiness />, calendar: <CalendarPage />,
   planner: <PlannerV6 />, pos: <ProductionOrders />, execution: <Execution />, qc: <QualityControl />, reviews: <MasterReviews />,
   stores: <StoresRolls />, dispatch: <DispatchV6 />, invoicing: <Invoicing />, reports: <ReportsV6 />, routes: <RoutesOps />,
+  golive: <GoLive />,
 };
 
 // 15.12: the menu starts collapsed to its icons and opens over the page on hover; the
@@ -44,6 +46,13 @@ export default function OpsWorkspace() {
   const [pinned, setPinned] = useState(readPinned);
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => { setMenuOpen(false); }, [pathname]);
+  // client 19.12: while the Super Admin has switched Operations off, every page says so
+  const [flowOff, setFlowOff] = useState(null);
+  useEffect(() => {
+    let live = true;
+    v6.flow().then((f) => { if (live) setFlowOff(f && f.on === false ? f : null); }).catch(() => {});
+    return () => { live = false; };
+  }, [pathname]);
   function togglePin() {
     setPinned((was) => {
       const now = !was;
@@ -86,6 +95,11 @@ export default function OpsWorkspace() {
         </div>
       </aside>
       <main className="v6-main">
+        {flowOff && (
+          <div className="al al-y v6-flow-off" role="alert">
+            <b>Operations is switched off — use the old screens.</b> Planning board, Daily Update and Invoice work as before; no new production run or dispatch is started here.
+            {flowOff.note ? <> Reason: “{flowOff.note}”.</> : null}
+          </div>)}
         <Routes>
           {pages.map((p) => <Route key={p.key} path={p.key ? `${p.key}/*` : ''} element={ELEMENTS[p.key]} />)}
           <Route path="*" element={<Navigate to="/ops" replace />} />

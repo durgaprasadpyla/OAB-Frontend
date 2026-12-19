@@ -240,6 +240,27 @@ Permissions tab: *Check daily production reports* (PM and PPC by default) and *A
 production reports* (Super Admin only by default). Nobody checks or approves a report they prepared,
 and the checker cannot also approve it — so if you mark a report checked, someone else must approve it.
 
+## ⏻ Operations go-live and the switch back to the old flow
+
+Operations → **Go-live & switch** (Super Admin only):
+1. **Start date** — the day every new sale order goes through Operations (21 Dec 2026 as agreed).
+2. **Switch** — **Return to the old flow…** (reason required) switches Operations **OFF**: the Planning
+   board, Daily Update dispatch and Invoice work for every order as before Operations, and a new SO does
+   not need an approved JSS. Operations stays readable but starts no new production run or dispatch;
+   orders already running can be finished. Every Operations page shows "Operations is switched off".
+   **Switch Operations back ON…** returns to the new flow. Nothing is deleted either way; each change is in
+   the History list.
+3. **Bring the open sale orders into Operations** — lists every open order (balance left, not closed)
+   not in Operations yet. **Move … orders into Operations** adds them on their JSS's approved version.
+   Orders whose JSS has no approved Specifications + Route are listed with the reason; approve the JSS
+   and run it again (a re-run only adds what is missing). Run it again after switching back ON.
+
+## ⚖ Weight allowance
+
+Drop-down selections → **Material Densities** → **Weight allowance**. The % added to every pouch,
+sleeve and label weight on the Specifications sheet (default 2 %, i.e. × 1.02). Only the Super Admin
+changes it; every spec sheet shows the value it used ("× 1.02 (2% allowance, set by the Super Admin)").
+
 ## Common questions
 
 **A user says a button or tab is missing.**

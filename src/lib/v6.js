@@ -84,6 +84,16 @@ export const v6 = {
   saveDailyReport: (id, body) => put(`/api/v6/daily-reports/${id}`, body),
   dailyReportAction: (id, action, body) => post(`/api/v6/daily-reports/${id}/${action}`, body || {}),
   deleteDailyReport: (id) => api(`/api/v6/daily-reports/${id}`, { method: 'DELETE' }),
+  // client 19.12: Operations go-live — start date, moving open orders in, the switch back to the old flow
+  flow: () => api('/api/v6/flow'),
+  setFlow: (body) => put('/api/v6/flow', body),
+  flowPreview: () => api('/api/v6/flow/migration'),
+  flowMigrate: () => post('/api/v6/flow/migration', {}),
+  // client 19.12: alternate material on one production order (QC + PM approve)
+  alternates: (poId) => api(`/api/v6/operation-pos/${poId}/alternates`),
+  requestAlternate: (poId, body) => post(`/api/v6/operation-pos/${poId}/alternates`, body),
+  pendingAlternates: () => api('/api/v6/alternates/pending'),
+  alternateAction: (aid, action, body) => post(`/api/v6/alternates/${aid}/${action}`, body || {}),
   saveTravel: (id, rows) => put(`/api/v6/operation-pos/${id}/travel-card`, { rows }),
 
   reviews: (status) => api('/api/v6/master-reviews' + (status ? `?status=${enc(status)}` : '')),
@@ -175,6 +185,7 @@ export const PAGES = [
   { key: 'invoicing', label: 'Invoicing', icon: '▣', group: 'Stores & dispatch', roles: ['superadmin', 'account', 'padmin', 'dispatch'] },
   { key: 'reports', label: 'Reports', icon: '◩', group: 'Monitoring & setup' },
   { key: 'routes', label: 'Routes & Operations', icon: '⇢', group: 'Monitoring & setup', roles: ['superadmin', 'qc', 'jss'] },
+  { key: 'golive', label: 'Go-live & switch', icon: '⏻', group: 'Monitoring & setup', roles: ['superadmin'] },
 ];
 
 export const pagesFor = (role) => PAGES.filter((p) => !p.roles || p.roles.includes(role));

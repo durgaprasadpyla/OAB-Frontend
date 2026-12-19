@@ -8,7 +8,7 @@ import { DROPDOWN_DEFS, DD_DEFAULTS, UOM_DEFAULTS, ddList, ddPatch, ddIsOverridd
 import { syncDespatchMaster, effectiveDespatchList } from '../lib/despatchSync.js';
 import { INVOICE_UOMS, invoiceUOM } from '../lib/pricing.js';
 import {
-  defaultDensity, densityList, printingMachines, laminationMachines, machineKey, machineLabel, parseWidths,
+  defaultDensity, densityList, weightAllowancePct, DEFAULT_WEIGHT_ALLOWANCE_PCT, printingMachines, laminationMachines, machineKey, machineLabel, parseWidths,
 } from '../lib/specSheet.js';
 
 // Super-admin editor for the nine shared dropdown lists (module 12).
@@ -232,7 +232,8 @@ export default function DropdownAdmin() {
         <><InvoiceUomPanel sales={sales} save={save} forms={ddList(sales, 'despatch')} />
           <JssUomImport save={save} /></>
       ) : def.panel === 'density' ? (
-        <DensityPanel sales={sales} save={save} materials={filmSubstrates} />
+        <><AllowancePanel sales={sales} save={save} />
+        <DensityPanel sales={sales} save={save} materials={filmSubstrates} /></>
       ) : def.panel === 'tooling' ? (
         <ToolingPanel sales={sales} save={save} machines={machines} error={machErr} />
       ) : def.master === 'machine' ? (
@@ -320,6 +321,51 @@ export default function DropdownAdmin() {
         <button className="btn btn-s" style={{ marginTop: 8 }} onClick={addRow}>＋ Add</button>
       </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Client 19.12 — the allowance on every pouch / sleeve / label weight (was a fixed 2 %).
+ * Only the Super Admin edits it here; every spec sheet shows the value it was worked with.
+ */
+function AllowancePanel({ sales, save }) {
+  const saved = weightAllowancePct(sales);
+  const [work, setWork] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const value = work ?? String(saved);
+  const num = Number(value);
+  const bad = value.trim() === '' || !Number.isFinite(num) || num < 0 || num > 50;
+  async function persist() {
+    setBusy(true);
+    try {
+      await save('sales', (prev) => ({ ...(prev || {}), weight_allowance_pct: num }));
+      setWork(null);
+      setMsg({ t: 'g', text: `✅ Weight allowance set to ${num}% — weights now use × ${+(1 + num / 100).toFixed(4)}.` });
+    } catch (e) { setMsg({ t: 'r', text: 'Save failed: ' + (e.message || e) }); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card" aria-label="Weight allowance">
+      <div className="fbar">
+        <div className="ctitle" style={{ margin: 0 }}>Weight allowance</div>
+        <span style={{ flex: 1 }} />
+        <button className="btn btn-g" onClick={persist} disabled={busy || work === null || bad}>{busy ? 'Saving…' : '💾 Save'}</button>
+      </div>
+      <div className="pg-sub" style={{ marginTop: 0 }}>
+        Added to every pouch, sleeve and label weight on the Specifications sheet:
+        weight = open height × open width × GSM × (1 + allowance %) ÷ 1,000,000. Everyone sees the value; only the Super Admin changes it.
+      </div>
+      {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
+      <div className="fbar" style={{ alignItems: 'center' }}>
+        <label htmlFor="weight-allowance" style={{ fontWeight: 600 }}>Allowance</label>
+        <input id="weight-allowance" type="number" step="0.1" min="0" max="50" style={{ width: 110 }}
+          value={value} aria-label="Weight allowance %" onChange={(e) => setWork(e.target.value)} />
+        <span>%</span>
+        <span style={{ fontSize: 12, color: 'var(--i3)' }}>
+          {bad ? 'Enter 0 to 50.' : `× ${+(1 + num / 100).toFixed(4)} · default ${DEFAULT_WEIGHT_ALLOWANCE_PCT}%`}
+        </span>
+      </div>
     </div>
   );
 }

@@ -434,6 +434,10 @@ workspace, which shows only the pages your login is allowed to see:
   quantity: output the operator was unsure of and put on QC hold is QC's to accept or reject.
 - **Master Reviews.** Post-production reconfirmation of the master data (**QC
   reconfirm**).
+- **Alternate material** (Production Orders → a production order → Overview). A request to use a
+  different item on one production order needs **Approve as QC** and the Production Manager's
+  approval, by two different people; QC can also **Reject** it with a reason. See
+  [planning.md](planning.md).
 - **Routes & Operations.** Shows each route's steps. Only the **Super Admin** picks a step's route
   option (a step offers only the options of its own department; switched-off options are hidden)
   and maintains the **Route options** tab — see [superadmin.md](superadmin.md).

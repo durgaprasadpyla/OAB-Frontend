@@ -348,6 +348,14 @@ In this workspace, releasing a planned run creates **one production order per ro
 - Cancelling a part renumbers the parts left: the old (2/2) becomes (1/1).
 - **Material Readiness** shows a **Production order …** panel with one card per part: each item's required, issued and short quantity, and whether that part's material is issued, partly issued or not issued. A part can be issued what has arrived while the rest is awaited.
 
+**Alternate material — one production order only.** When the BOM material is not available (for example 600 mm film, and a 625 mm roll is in stores), open the production order → **Overview** → **Alternate material — this production order only** → **＋ Use alternate material**.
+- Pick the BOM material to replace and the alternate item code (any Item Master item — another width, micron or speciality), the quantity needed and a **remark (required)**.
+- The widths come from the Item Master (or the "NNN mm" in the item name). **Trim** = quantity × (alternate width − BOM width) ÷ alternate width; it can be corrected before sending.
+- **QC and the Production Manager both approve**, as two different people (**Approve as QC**, **Approve as PM**). Either can **Reject** with a reason. A yellow note at the top of Production Orders lists the requests waiting for you.
+- Once both approve, this production order's material line becomes the alternate: Material Readiness, the per-part card and the stores issue follow it. **The JSS BOM is not changed.**
+- **Withdraw** (with a reason) goes back to the BOM material — not once the alternate has been issued; return it to stores first.
+- The trim shows as its own waste item, **Alt. material trim**, in Reports → Planned vs Actual + Wastage and Wastage by Sale Order, once the order has stopped.
+
 **Stop — what the operator enters.** **Good quantity**, **QC hold quantity** (output the operator is not sure of — QC decides), **Setup quantity**, **Waste** and **Rejected**.
 - The total cannot exceed what the order could work on ("Total entered … of … this order can use").
 - Waste or rejected needs a production note.

@@ -14,9 +14,9 @@
 //                and narrower than the stage-1 film width
 //   pouch        open height = pouch height × 2 + bottom seal × 2 + flap + bottom gusset,
 //                open width  = pouch width + side gusset + total seal,
-//                weight = height × width × GSM × 1.02 / 1,000,000 g
-//   sleeve       height × open width × GSM × 1.02 / 1,000,000 g
-//   label        (height + bleed) × (width + bleed) × GSM × 1.02 / 1,000,000 g
+//                weight = height × width × GSM × (1 + allowance %) / 1,000,000 g
+//   sleeve       height × open width × GSM × (1 + allowance %) / 1,000,000 g
+//   label        (height + bleed) × (width + bleed) × GSM × (1 + allowance %) / 1,000,000 g
 import { despatchKind } from './repFlow.js';
 
 const s = (v) => String(v == null ? '' : v).trim();
@@ -70,6 +70,25 @@ export function densityFor(sales, material, specialty = '') {
   if (hit) return hit.density;
   return defaultDensity(material, specialty);
 }
+
+/* ── weight allowance ───────────────────────────────────────────────── */
+
+/** Client 19.12: the allowance on every pouch / sleeve / label weight was a fixed 2 %. */
+export const DEFAULT_WEIGHT_ALLOWANCE_PCT = 2;
+
+/**
+ * The weight allowance in % — the Super Admin's value (sales.weight_allowance_pct, edited on
+ * Drop-down selections → Material Densities, read by everyone), else 2 %. 0 is a real value.
+ */
+export function weightAllowancePct(sales) {
+  const v = sales && sales.weight_allowance_pct;
+  if (v === '' || v == null) return DEFAULT_WEIGHT_ALLOWANCE_PCT;
+  const x = Number(v);
+  return Number.isFinite(x) && x >= 0 && x <= 50 ? x : DEFAULT_WEIGHT_ALLOWANCE_PCT;
+}
+
+/** The multiplier a weight is worked out with: 1 + allowance ÷ 100 (2 % → 1.02). */
+export const weightFactor = (sales) => +(1 + weightAllowancePct(sales) / 100).toFixed(4);
 
 /* ── GSM ──────────────────────────────────────────────────────────────── */
 
@@ -263,9 +282,9 @@ export const weightGsm = (sheet, totalGsm) => (n(totalGsm) > 0 ? n(totalGsm) : n
  * The pouch / bulk bag: seal widths, finished height and width, weight and pouches per kg.
  *   open height = pouch height × 2 + bottom seal × 2 (three side seal only) + flap + total bottom gusset
  *   open width  = pouch width + total side gusset + side / centre seal (both fields)
- *   weight = height × width × GSM × 1.02 / 1,000,000 g
+ *   weight = height × width × GSM × (1 + allowance %) / 1,000,000 g
  */
-export function pouchFigures(sheet, totalGsm) {
+export function pouchFigures(sheet, totalGsm, factor = 1 + DEFAULT_WEIGHT_ALLOWANCE_PCT / 100) {
   const sh = sheet || {};
   const seal = r2(n(sh.seal_a) + n(sh.seal_b));
   const three = /three/i.test(s(sh.seal_type));
@@ -274,31 +293,31 @@ export function pouchFigures(sheet, totalGsm) {
   const height = r2(n(sh.pouch_height) * 2 + bottomSeal * 2 + n(sh.flap) + g.bottom);
   const width = r2(n(sh.pouch_width) + seal + g.side);
   const gsm = weightGsm(sh, totalGsm);
-  const weight = n(sh.pouch_height) > 0 && n(sh.pouch_width) > 0 && gsm > 0 ? r4((height * width * gsm * 1.02) / 1e6) : 0;
+  const weight = n(sh.pouch_height) > 0 && n(sh.pouch_width) > 0 && gsm > 0 ? r4((height * width * gsm * factor) / 1e6) : 0;
   return { seal, bottomSeal, three, gusset: g, height, width, gsm, weight, perKg: weight > 0 ? Math.round(1000 / weight) : 0 };
 }
 
-/** Sleeve weight = sleeve height × open width × GSM × 1.02 / 1,000,000 g. */
-export function sleeveFigures(sheet, totalGsm) {
+/** Sleeve weight = sleeve height × open width × GSM × (1 + allowance %) / 1,000,000 g. */
+export function sleeveFigures(sheet, totalGsm, factor = 1 + DEFAULT_WEIGHT_ALLOWANCE_PCT / 100) {
   const sh = sheet || {};
   const gsm = weightGsm(sh, totalGsm);
   const weight = n(sh.sleeve_height) > 0 && n(sh.open_width) > 0 && gsm > 0
-    ? r4((n(sh.sleeve_height) * n(sh.open_width) * gsm * 1.02) / 1e6) : 0;
+    ? r4((n(sh.sleeve_height) * n(sh.open_width) * gsm * factor) / 1e6) : 0;
   return { gsm, weight, perKg: weight > 0 ? Math.round(1000 / weight) : 0 };
 }
 
 /**
  * Label: effective height = height + bleed, effective width = width + bleed; weight =
- * effective height × effective width × GSM × 1.02 / 1,000,000 g. (The document's
+ * effective height × effective width × GSM × (1 + allowance %) / 1,000,000 g. (The document's
  * "/ 100000" would make a 100 × 100 mm label of 50 GSM weigh 5 g instead of 0.51 g;
  * every other weight on the sheet divides by a million, so this one does too.)
  */
-export function labelFigures(sheet, totalGsm) {
+export function labelFigures(sheet, totalGsm, factor = 1 + DEFAULT_WEIGHT_ALLOWANCE_PCT / 100) {
   const sh = sheet || {};
   const effH = r2(n(sh.label_height) + n(sh.bleed_h));
   const effW = r2(n(sh.label_width) + n(sh.bleed_w));
   const gsm = weightGsm(sh, totalGsm);
-  const weight = n(sh.label_height) > 0 && n(sh.label_width) > 0 && gsm > 0 ? r4((effH * effW * gsm * 1.02) / 1e6) : 0;
+  const weight = n(sh.label_height) > 0 && n(sh.label_width) > 0 && gsm > 0 ? r4((effH * effW * gsm * factor) / 1e6) : 0;
   return { effH, effW, gsm, weight, perKg: weight > 0 ? Math.round(1000 / weight) : 0 };
 }
 
@@ -403,21 +422,21 @@ export function flatFromSheet(sales, layers, sheet, dispatchForm) {
     core_in: n(sh.core_in), per_reel_kg: n(sh.per_reel_kg),
   };
   if (kind === 'pouch') {
-    const p = pouchFigures(sh, gsm.total);
+    const p = pouchFigures(sh, gsm.total, weightFactor(sales));
     Object.assign(out, {
       pouch_height: n(sh.pouch_height), pouch_width: n(sh.pouch_width), gusset: p.gusset.total,
       seal_width: p.seal, pouch_weight: p.weight, pouches_per_kg: p.perKg,
       glue_tape: sh.with_glue === 'Yes' ? 'Yes' : 'No',
     });
   } else if (kind === 'sleeve') {
-    const sf = sleeveFigures(sh, gsm.total);
+    const sf = sleeveFigures(sh, gsm.total, weightFactor(sales));
     Object.assign(out, {
       pouch_height: n(sh.sleeve_height), pouch_width: n(sh.sleeve_width), lay_flat: n(sh.open_width),
       seal_width: n(sh.overlap), pouch_weight: sf.weight, pouches_per_kg: sf.perKg,
       glue_tape: sh.reverse_glue === 'Yes' ? 'Yes' : 'No',
     });
   } else if (kind === 'label') {
-    const lf = labelFigures(sh, gsm.total);
+    const lf = labelFigures(sh, gsm.total, weightFactor(sales));
     Object.assign(out, { pouch_height: lf.effH, pouch_width: lf.effW, pouch_weight: lf.weight, pouches_per_kg: lf.perKg });
   }
   return out;

@@ -8,6 +8,7 @@ import { v6, prodLabel, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } fr
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import DailyReportPrinting, { isPrintingOp } from './DailyReportPrinting.jsx';
 import OpDocuments from './OpDocuments.jsx';
+import AlternateMaterial, { useAlternates } from './AlternateMaterial.jsx';
 
 const FLOW = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'QC_HOLD', 'QC_CLEARED', 'COMPLETED'];
 
@@ -18,6 +19,7 @@ export default function ProductionOrders() {
   const id = params.get('id') || (list.data && list.data[0] && String(list.data[0].id)) || '';
   const rows = list.data || [];
   const count = (s) => rows.filter((r) => r.status === s).length;
+  const waiting = useAltQueue(list.data);
   return (
     <V2Page crumb="BLOOMFLEX / PRODUCTION ORDERS" title="Operation-level production orders"
       subtitle="Every scheduled route operation has its own production order, machine, materials, execution, QC and completion.">
@@ -29,6 +31,13 @@ export default function ProductionOrders() {
         { label: 'Completed', value: num(count('COMPLETED')), tone: 'good' },
       ]} />
       <AutoMoves moves={list.data && list.data.moves} />
+      {waiting.length > 0 && (
+        <div className="al al-y" role="status" aria-label="Alternate materials waiting for approval">
+          <span><b>{waiting.length} alternate material{waiting.length === 1 ? '' : 's'} waiting for your approval:</b>{' '}
+            {waiting.map((a, i) => (<span key={a.id}>{i ? ' · ' : ''}
+              <button className="v6-linkbtn" onClick={() => setParams({ id: String(a.operationPoId) })}>{a.poNo}: {a.stdItemCode} → {a.altItemCode}</button></span>))}
+          </span>
+        </div>)}
       <div className="v6-grid12">
         <V2Panel title="Production orders" right={<select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All</option>{Object.keys(STATUS_LABEL).filter((k) => ['DRAFT', ...FLOW, 'PAUSED', 'REJECTED', 'CANCELLED'].includes(k)).map((k) => <option key={k} value={k}>{STATUS_LABEL[k]}</option>)}
@@ -66,6 +75,20 @@ export function PoContext({ p }) {
   );
 }
 
+/** Alternate-material requests still missing an approval this login can give (QC or PM side). */
+function useAltQueue(refresh) {
+  const { can } = usePerms();
+  const qc = can('ALT_APPROVE_QC'), pm = can('ALT_APPROVE_PM');
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    if (!qc && !pm) { setRows([]); return undefined; }
+    let live = true;
+    v6.pendingAlternates().then((r) => { if (live) setRows((Array.isArray(r) ? r : []).filter((a) => (qc && !a.qcBy) || (pm && !a.pmBy))); }).catch(() => {});
+    return () => { live = false; };
+  }, [qc, pm, refresh]);
+  return rows;
+}
+
 function PoDetail({ id, onChanged }) {
   const st = useLoad(() => v6.po(id), [id]);
   const { can } = usePerms();
@@ -99,7 +122,7 @@ function PoDetail({ id, onChanged }) {
             </div>
           </div>
         </V2Panel>
-        {tab === 'overview' ? <PoOverview p={p} />
+        {tab === 'overview' ? <PoOverview p={p} onChanged={() => { st.reload(); onChanged(); }} />
           : tab === 'DAILY' ? <DailyReportPrinting p={p} />
             : <OpDocuments id={id} doc={tab} onChanged={() => { st.reload(); onChanged(); }} />}
         <Confirm open={!!move} title={`Reschedule ${p.poNo}`} busy={act.busy} confirmLabel="Reschedule" onClose={() => setMove(null)}
@@ -127,7 +150,9 @@ function PoDetail({ id, onChanged }) {
   );
 }
 
-function PoOverview({ p }) {
+function PoOverview({ p, onChanged }) {
+  const alts = useAlternates(p.id);
+  const altOf = (code) => alts.rows.find((a) => a.status === 'APPROVED' && a.altItemCode === code);
   return (<>
     <div className="v6-grid2">
       <V2Panel title="Dependencies" sub={p.dependenciesMet ? 'All prerequisites completed' : 'Waiting for prerequisite production orders'}>
@@ -148,11 +173,13 @@ function PoOverview({ p }) {
     </div>
     <V2Panel title="Materials for this operation" sub="BOM snapshot of the frozen JSS version, for this production order's quantity">
       <Table rows={p.materials} empty="No separate input BOM for this operation." cols={[
-        { label: 'Item', key: 'itemCode' }, { label: 'Material', key: 'itemName' }, { label: 'Required', render: (m) => `${num(m.requiredQty, 3)} ${m.uom || ''}` },
+        { label: 'Item', render: (m) => { const a = altOf(m.itemCode); return <span>{m.itemCode}{a && <span className="v6-alt-tag" title={`Alternate for ${a.stdItemCode} — ${a.remark}`}>alternate for {a.stdItemCode}</span>}</span>; } },
+        { label: 'Material', key: 'itemName' }, { label: 'Required', render: (m) => `${num(m.requiredQty, 3)} ${m.uom || ''}` },
         { label: 'Rolls issued', render: (m) => (p.issues || []).filter((t) => t.kind === 'ISSUE' && t.itemCode === m.itemCode).map((t) => `${t.rollId} (${num(t.qty, 2)})`).join(', ') || 'Not issued' }]} />
       <Table rows={p.consumption} empty="" cols={[{ label: 'Roll', key: 'rollId' }, { label: 'Item', key: 'itemCode' }, { label: 'Issued', render: (c) => num(c.issued, 3) },
         { label: 'Returned', render: (c) => num(c.returned, 3) }, { label: 'Consumed', render: (c) => <b>{num(c.consumed, 3)} {c.uom || ''}</b> }]} />
     </V2Panel>
+    <AlternateMaterial p={p} alts={alts.rows} onChanged={() => { alts.reload(); if (onChanged) onChanged(); }} />
     <V2Panel title="History">
       <Table rows={p.events} empty="No events." cols={[{ label: 'When', render: (e) => String(e.ts || '').replace('T', ' ').slice(0, 16) }, { label: 'Event', key: 'type' },
         { label: 'From → to', render: (e) => `${e.fromStatus || '—'} → ${e.toStatus || '—'}` }, { label: 'Operator', key: 'operator' }, { label: 'By', key: 'actor' }, { label: 'Note', key: 'note' }]} />

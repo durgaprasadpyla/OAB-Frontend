@@ -74,12 +74,12 @@ describe('BloomFlex V6 — Operations workspace', () => {
   beforeEach(() => { ROLE = 'superadmin'; installFetch(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it('AT-18: global navigation has the 15 V6 entries and no document menus', async () => {
+  it('AT-18: global navigation has the 15 V6 entries (+ the Super Admin go-live switch) and no document menus', async () => {
     renderAt('/ops');
     const nav = screen.getByRole('complementary', { name: 'Operations navigation' });
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent.trim());
     expect(labels.map((l) => l.replace(/^\W+/, ''))).toEqual(['Operations Dashboard', 'JSS Master', 'Sales Orders', 'Material Readiness', 'Machine Calendar', '3-Day Planner',
-      'Production Orders', 'Production Execution', 'Quality Control', 'Master Reviews', 'Stores & Rolls', 'FG & Dispatch', 'Invoicing', 'Reports', 'Routes & Operations']);
+      'Production Orders', 'Production Execution', 'Quality Control', 'Master Reviews', 'Stores & Rolls', 'FG & Dispatch', 'Invoicing', 'Reports', 'Routes & Operations', 'Go-live & switch']);
     for (const l of labels) expect(l).not.toMatch(/MDS|TDS|DPR|Travel|Document/i);
   });
 

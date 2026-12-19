@@ -3,7 +3,7 @@ import { useApi } from '../lib/useApi.js';
 import {
   LAYER_NAMES, GUSSET_TYPES, SEAL_TYPES, gsmBreakdown, layerCount, printingMachines, laminationMachines,
   machineKey, machineLabel, toolingFor, printFigures, sleeveChoices, laminatedWidth, rollerChoices,
-  sheetKind, gussetSplit, gussetEach, gussetTotal, pouchFigures, toolNote, toolShort, layerFilmWidths, PRINT_DIRECTIONS, sleeveFigures, labelFigures, sheetOf, sheetIsBlank, missingRollers,
+  sheetKind, gussetSplit, gussetEach, gussetTotal, pouchFigures, toolNote, toolShort, layerFilmWidths, PRINT_DIRECTIONS, sleeveFigures, labelFigures, weightFactor, weightAllowancePct, sheetOf, sheetIsBlank, missingRollers,
 } from '../lib/specSheet.js';
 
 // Issues 26.10 — the SPECIFICATIONS sheet, one component on both the QC's CSA report
@@ -186,9 +186,9 @@ export default function SpecSheet({
     );
   }
 
-  const pouch = kind === 'pouch' ? pouchFigures(sh, gsm.total) : null;
-  const sleeve = kind === 'sleeve' ? sleeveFigures(sh, gsm.total) : null;
-  const label = kind === 'label' ? labelFigures(sh, gsm.total) : null;
+  const pouch = kind === 'pouch' ? pouchFigures(sh, gsm.total, weightFactor(sales)) : null;
+  const sleeve = kind === 'sleeve' ? sleeveFigures(sh, gsm.total, weightFactor(sales)) : null;
+  const label = kind === 'label' ? labelFigures(sh, gsm.total, weightFactor(sales)) : null;
   const g = gussetSplit(sh.gusset_type, sh.gusset_total);
 
   return (
@@ -359,7 +359,7 @@ export default function SpecSheet({
             <Out label="Total Open Height (mm)" value={pouch.height}
               how={`${sh.pouch_height || 0} × 2${pouch.three ? ` + ${pouch.bottomSeal} × 2 bottom seal` : ''} + ${sh.flap || 0} flap + ${g.bottom} bottom gusset`} />
             <Out label="Open Width (mm)" value={pouch.width} how={`${sh.pouch_width || 0} + ${g.side} side gusset + ${pouch.seal} seal`} />
-            <Out label="Pouch weight (g)" value={pouch.weight} how={`open height × open width × ${pouch.gsm || 0} GSM × 1.02 ÷ 1,000,000`} />
+            <Out label="Pouch weight (g)" value={pouch.weight} how={`open height × open width × ${pouch.gsm || 0} GSM × ${weightFactor(sales)} (${weightAllowancePct(sales)}% allowance, set by the Super Admin) ÷ 1,000,000`} />
             <Out label="Pouches per kg" value={pouch.perKg} how="1000 ÷ pouch weight" />
           </div>
         </div>
@@ -375,7 +375,7 @@ export default function SpecSheet({
             <Num label="Open width" unit="mm" value={sh.open_width} onChange={(v) => set({ open_width: v })} />
             <Toggle label="Reverse glue" value={sh.reverse_glue} onChange={(v) => set({ reverse_glue: v })} />
             <Out label="Total Product GSM" value={sleeve.gsm} how={TOTAL_GSM_HOW} />
-            <Out label="Sleeve weight (g)" value={sleeve.weight} how={`${sh.sleeve_height || 0} × ${sh.open_width || 0} × ${sleeve.gsm || 0} GSM × 1.02 ÷ 1,000,000`} />
+            <Out label="Sleeve weight (g)" value={sleeve.weight} how={`${sh.sleeve_height || 0} × ${sh.open_width || 0} × ${sleeve.gsm || 0} GSM × ${weightFactor(sales)} (${weightAllowancePct(sales)}% allowance, set by the Super Admin) ÷ 1,000,000`} />
             <Out label="Sleeves per kg" value={sleeve.perKg} how="1000 ÷ sleeve weight" />
           </div>
         </div>
@@ -392,7 +392,7 @@ export default function SpecSheet({
             <Num label="Label width" unit="mm" value={sh.label_width} onChange={(v) => set({ label_width: v })} />
             <Num label="Bleed (width)" unit="mm" value={sh.bleed_w} onChange={(v) => set({ bleed_w: v })} />
             <Out label="Effective width (mm)" value={label.effW} how={`${sh.label_width || 0} + ${sh.bleed_w || 0} bleed`} />
-            <Out label="Label weight (g)" value={label.weight} how={`effective height × effective width × ${label.gsm || 0} GSM × 1.02 ÷ 1,000,000`} />
+            <Out label="Label weight (g)" value={label.weight} how={`effective height × effective width × ${label.gsm || 0} GSM × ${weightFactor(sales)} (${weightAllowancePct(sales)}% allowance, set by the Super Admin) ÷ 1,000,000`} />
           </div>
         </div>
       )}
@@ -450,7 +450,7 @@ export function specSummaryRows({ sales, layers, sheet, dispatchForm = '', machi
     });
   });
   if (kind === 'pouch') {
-    const p = pouchFigures(sh, gsm.total);
+    const p = pouchFigures(sh, gsm.total, weightFactor(sales));
     add('Gusset', sh.gusset_type ? `${sh.gusset_type} ${gussetEach(sh) || 0} mm · total ${sh.gusset_total || 0} mm` : '');
     add('Seal', [sh.seal_type, p.seal ? `${p.seal} mm` : '', p.three && sh.bottom_seal ? `bottom ${sh.bottom_seal} mm` : ''].filter(Boolean).join(' · '));
     add('With glue', sh.with_glue === 'Yes' ? 'Yes' : ''); add('Zipper', sh.zipper === 'Yes' ? 'Yes' : '');
@@ -458,12 +458,12 @@ export function specSummaryRows({ sales, layers, sheet, dispatchForm = '', machi
     add('Flap', sh.flap ? sh.flap + ' mm' : '');
     add('Pouch weight', p.weight ? p.weight + ' g' : ''); add('Pouches per kg', p.perKg);
   } else if (kind === 'sleeve') {
-    const sf = sleeveFigures(sh, gsm.total);
+    const sf = sleeveFigures(sh, gsm.total, weightFactor(sales));
     add('Sleeve (H × W)', sh.sleeve_height ? `${sh.sleeve_height} × ${sh.sleeve_width || 0} mm` : '');
     add('Overlap', sh.overlap ? sh.overlap + ' mm' : ''); add('Open width', sh.open_width ? sh.open_width + ' mm' : '');
     add('Reverse glue', sh.reverse_glue === 'Yes' ? 'Yes' : ''); add('Sleeve weight', sf.weight ? sf.weight + ' g' : '');
   } else if (kind === 'label') {
-    const lf = labelFigures(sh, gsm.total);
+    const lf = labelFigures(sh, gsm.total, weightFactor(sales));
     add('Effective size (H × W)', lf.effH ? `${lf.effH} × ${lf.effW} mm` : ''); add('Label weight', lf.weight ? lf.weight + ' g' : '');
   } else if (kind === 'roll') {
     add('Core', sh.core_in ? sh.core_in + ' in' : ''); add('Per reel', sh.per_reel_kg ? sh.per_reel_kg + ' kg' : '');

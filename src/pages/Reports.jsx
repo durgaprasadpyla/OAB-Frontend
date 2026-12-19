@@ -70,7 +70,7 @@ export default function Reports() {
           {prod.length === 0 ? <div className="al al-g">No data for this period.</div> : (
             <div className="tw sy">
               <table>
-                <thead><tr><th>{groupBy === 'machine' ? 'Machine' : 'Department'}</th><th>Planned</th><th>Actual</th><th>Wastage</th><th>Rejected</th><th>Variance</th></tr></thead>
+                <thead><tr><th>{groupBy === 'machine' ? 'Machine' : 'Department'}</th><th>Planned</th><th>Actual</th><th>Wastage</th><th title="Extra width cut off when an alternate material was used (QC + PM approved)">Alt. material trim</th><th>Rejected</th><th>Variance</th></tr></thead>
                 <tbody>
                   {prod.map((r, i) => {
                     const variance = Number(r.actualQty || 0) - Number(r.plannedQty || 0);
@@ -80,6 +80,7 @@ export default function Reports() {
                         <td>{r.plannedQty}</td>
                         <td>{r.actualQty}</td>
                         <td>{r.wastageQty}</td>
+                        <td>{r.trimQty ?? 0}</td>
                         <td>{r.rejectQty ?? 0}</td>
                         <td><span className={'tag ' + (variance < 0 ? 'ty' : 'tg')}>{variance}</span></td>
                       </tr>

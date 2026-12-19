@@ -196,3 +196,23 @@
 .dpr-team th:nth-child(1){width:28px}
 .dpr-ink th:nth-child(2){width:34%}
 .dpr-paper td{height:18px}
+/* client 19.12: alternate material on one production order */
+.btn.btn-sm{height:26px;padding:0 10px;font-size:12px}
+.v6-alt-ok{color:#1d7a46;font-weight:700;display:inline-flex;flex-direction:column;line-height:1.25}
+.v6-alt-ok small{color:#6e7c90;font-weight:500;font-size:11px}
+.v6-alt-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;background:#fff3d6;color:#8a5a00;font-size:11px;font-weight:700;border:1px solid #f0d290}
+.v6-linkbtn{background:none;border:0;padding:0;color:#1f5fbf;font-weight:700;cursor:pointer;text-decoration:underline;font-size:inherit}
+/* client 19.12: Operations go-live switch */
+.v6-flow-state{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:9px;border:1px solid}
+.v6-flow-state.on{background:#eaf7ef;border-color:#b6e0c4;color:#1d7a46}
+.v6-flow-state.off{background:#fff5e0;border-color:#f0d290;color:#8a5a00}
+.v6-flow-state span{color:#4c5a6e;font-size:12px}
+.v6-subhead{margin:6px 0 6px;font-size:13px;color:#2e435c}
+.v6-flow-off{margin-bottom:10px}
+.v6-alt-change{display:flex;flex-direction:column;gap:1px;min-width:170px}
+.v6-alt-change small,.v6-alt-qty small{color:#6e7c90;font-size:11px}
+.v6-alt-change .arrow{color:#8a5a00;font-weight:700;line-height:1}
+.v6-alt-qty{display:flex;flex-direction:column;white-space:nowrap}
+.v6-alt-qty .trim{color:#b4541a;font-weight:600}
+.v6-alt-remark{white-space:normal;display:inline-block;min-width:150px;max-width:240px;font-size:12px}
+.v6-alt-status{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:200px;white-space:normal}

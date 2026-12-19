@@ -180,6 +180,9 @@ on this table for a sensitive change. Annotations change often.
 | `ORDER_CLOSE` | close / short-close V6 orders | account, padmin |
 | `DPR_CHECK` | "Checked by" on the Daily Production Report – Printing (BLM/PRD/F/05) | pm, ppc |
 | `DPR_APPROVE` | "Approved by" on that report | (Super Admin only) |
+| `ALT_REQUEST` | Request an alternate material on one production order | qc, pm, ppc, planner, plant, stores |
+| `ALT_APPROVE_QC` | The QC approval of an alternate material | qc |
+| `ALT_APPROVE_PM` | The Production Manager approval of an alternate material (must be a different person from the QC approver) | pm |
 
 The live table may differ from these defaults. Read it with `GET /api/v6/permissions`.
 
