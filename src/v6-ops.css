@@ -216,3 +216,8 @@
 .v6-alt-qty .trim{color:#b4541a;font-weight:600}
 .v6-alt-remark{white-space:normal;display:inline-block;min-width:150px;max-width:240px;font-size:12px}
 .v6-alt-status{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:200px;white-space:normal}
+.v6-out-kind{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:#e8f1fb;color:#1d5fa8}
+.v6-out-kind.fg{background:#e6f4ea;color:#1e7a3c}
+.v6-out-kind.waste{background:#fdf0e6;color:#b4541a}
+.v6-out-trace{font-family:monospace;font-size:12px;white-space:normal}
+.v6-roll-split{border:1px solid #e3e8ef;border-radius:8px;padding:10px 12px;background:#fafbfc}

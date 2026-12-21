@@ -348,6 +348,12 @@ In this workspace, releasing a planned run creates **one production order per ro
 - Cancelling a part renumbers the parts left: the old (2/2) becomes (1/1).
 - **Material Readiness** shows a **Production order …** panel with one card per part: each item's required, issued and short quantity, and whether that part's material is issued, partly issued or not issued. A part can be issued what has arrived while the rest is awaited.
 
+**Every operation's output is an item (route flow, 21.12).** JSS A1048 on route 1A → 5A → 6E → 10B makes **A1048/1A**, **A1048/5A**, **A1048/6E** and, after the last operation, **A1048/FG**. The items are created in the Item Master when the run is released.
+- Each operation after the first lists the previous operation's item as its input (production order → Materials). Stores issues those rolls to it like any other material — scan or pick the roll — and the operation can start once its material is issued.
+- QC → **Complete → stock** asks how the accepted quantity is split into rolls (one roll by default; the rolls must add up to what QC accepted). Each roll gets its own roll ID (BLMU-…) in stores stock; FG goes to the FG ledger as before.
+- Set-up, wastage, rejected and anything QC did not accept are booked against the waste item **A1048/5A-WS** — recorded, never stock.
+- Production order → Overview → **Output — item and rolls** lists the rolls with what each was made from; **🏷 Sticker** / **Print all stickers** prints the client's sticker: item code, roll ID barcode, description, "Roll ID: input roll 1 + input roll 2 + adhesive", and the GRN roll / adhesive / ink IDs.
+
 **Alternate material — one production order only.** When the BOM material is not available (for example 600 mm film, and a 625 mm roll is in stores), open the production order → **Overview** → **Alternate material — this production order only** → **＋ Use alternate material**.
 - Pick the BOM material to replace and the alternate item code (any Item Master item — another width, micron or speciality), the quantity needed and a **remark (required)**.
 - The widths come from the Item Master (or the "NNN mm" in the item name). **Trim** = quantity × (alternate width − BOM width) ÷ alternate width; it can be corrected before sending.

@@ -23,6 +23,7 @@ Terms used across the OAB / BloomFlex screens and this knowledge base.
 | **Alternate material** | A different item used on ONE production order instead of the BOM material (e.g. 625 mm film for 600 mm). Needs a remark and both QC and Production Manager approval; the JSS BOM is not changed. The extra width is **Alt. material trim**, its own waste item. |
 | **Operations flow switch** | The Super Admin's ON/OFF on Operations → Go-live & switch. OFF returns every login to the old screens (Planning board, Daily Update, Invoice) without deleting anything. |
 | **Weight allowance** | The % added to pouch, sleeve and label weights (default 2 %), set by the Super Admin. |
+| **Operation output item** | `<JSS>/<route option>` (A1048/5A) — what one operation makes, issued to the next operation; `<JSS>/FG` after the last one; `<JSS>/<option>-WS` for its set-up / wastage. |
 | **Department** | A production area (Printing, Lamination, Slitting, Pouching, Film Extrusion, Packing…); machines and BOM lines belong to one. |
 | **Ready to Plan** | PLAN's declaration that an SO may be planned: **✓ Ready to Plan — Full** or **◐ Ready to Plan — Partial** (a ready quantity in metres), locked until the order's BOM is approved. **✕ Not Ready…** records the reason and a tentative date. |
 | **Coverage %** | How much of an SO's measured BOM lines are covered by allocated material. Inks with no free stock are "mixed on the spot" and skipped. |

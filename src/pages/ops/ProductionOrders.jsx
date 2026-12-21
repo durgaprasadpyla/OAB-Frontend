@@ -8,6 +8,7 @@ import { v6, prodLabel, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } fr
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import DailyReportPrinting, { isPrintingOp } from './DailyReportPrinting.jsx';
 import OpDocuments from './OpDocuments.jsx';
+import OutputRolls from './OutputRolls.jsx';
 import AlternateMaterial, { useAlternates } from './AlternateMaterial.jsx';
 
 const FLOW = ['RELEASED', 'MATERIAL_ISSUED', 'RUNNING', 'QC_HOLD', 'QC_CLEARED', 'COMPLETED'];
@@ -180,6 +181,7 @@ function PoOverview({ p, onChanged }) {
         { label: 'Returned', render: (c) => num(c.returned, 3) }, { label: 'Consumed', render: (c) => <b>{num(c.consumed, 3)} {c.uom || ''}</b> }]} />
     </V2Panel>
     <AlternateMaterial p={p} alts={alts.rows} onChanged={() => { alts.reload(); if (onChanged) onChanged(); }} />
+    <OutputRolls p={p} />
     <V2Panel title="History">
       <Table rows={p.events} empty="No events." cols={[{ label: 'When', render: (e) => String(e.ts || '').replace('T', ' ').slice(0, 16) }, { label: 'Event', key: 'type' },
         { label: 'From → to', render: (e) => `${e.fromStatus || '—'} → ${e.toStatus || '—'}` }, { label: 'Operator', key: 'operator' }, { label: 'By', key: 'actor' }, { label: 'Note', key: 'note' }]} />

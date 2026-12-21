@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { v6, prodLabel, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
+import { RollSplit, rollSplitOk, optionCode } from './OutputRolls.jsx';
 
 /** Readable names for the machine-sheet targets: "Film thickness (µm)", "Station 2 · Ink color". */
 function targetLabels(schema) {
@@ -24,6 +25,7 @@ export default function QualityControl() {
   const act = useAction();
   const [dlg, setDlg] = useState(null);
   const [f, setF] = useState({});
+  const [rolls, setRolls] = useState([]);
   const rows = Array.isArray(st.data) ? st.data : [];
 
   async function inspect(p) {
@@ -40,11 +42,11 @@ export default function QualityControl() {
     const r = kind === 'qc'
       ? await act.run(() => v6.poCommand(p.id, 'qc', { decision: f.decision, inspector: f.inspector, acceptedQty: Number(f.acceptedQty), reason: f.reason, checks: f.checks }, key),
         `${p.poNo}: QC ${f.decision === 'CLEARED' ? 'cleared' : 'rejected'}.`)
-      : await act.run(() => v6.poCommand(p.id, 'complete', {}, key), `${p.poNo} completed — accepted output posted.`);
+      : await act.run(() => v6.poCommand(p.id, 'complete', { rolls: rolls.map(Number) }, key), `${p.poNo} completed — ${rolls.length} output roll${rolls.length === 1 ? '' : 's'} booked.`);
     if (r) { setDlg(null); st.reload(); qcr.reload(); }
   }
   const partial = dlg && dlg.kind === 'qc' && f.decision === 'CLEARED' && Number(f.acceptedQty) < Number(dlg.p.reportedGood || 0) + Number(dlg.p.reportedQcHold || 0);
-  const valid = dlg && (dlg.kind === 'complete' || (f.inspector.trim() && (f.decision === 'REJECTED' ? f.reason.trim() : Number(f.acceptedQty) > 0 && (!partial || f.reason.trim()))));
+  const valid = dlg && (dlg.kind === 'complete' ? rollSplitOk(dlg.p.acceptedQty, rolls) : (f.inspector.trim() && (f.decision === 'REJECTED' ? f.reason.trim() : Number(f.acceptedQty) > 0 && (!partial || f.reason.trim()))));
 
   return (
     <V2Page crumb="BLOOMFLEX / QUALITY CONTROL" title="QC release · operation-wise"
@@ -63,7 +65,7 @@ export default function QualityControl() {
             { label: 'Setup', render: (p) => num(p.reportedSetup) }, { label: 'Waste', render: (p) => num(p.reportedWaste) },
             { label: 'Accepted', render: (p) => num(p.acceptedQty) }, { label: 'State', render: (p) => <Status value={p.status} /> },
             { label: '', render: (p) => !can('QC_DECIDE') ? null : p.status === 'QC_HOLD' ? <button className="btn btn-g" onClick={() => inspect(p)}>Inspect / decide</button>
-              : p.status === 'QC_CLEARED' ? <button className="btn btn-b" onClick={() => setDlg({ kind: 'complete', p, key: idemKey('complete') })}>Complete → stock</button> : null }]} />
+              : p.status === 'QC_CLEARED' ? <button className="btn btn-b" onClick={() => { setRolls([String(p.acceptedQty ?? '')]); setDlg({ kind: 'complete', p, key: idemKey('complete') }); }}>Complete → stock</button> : null }]} />
         </Loading>
       </V2Panel>
       <V2Panel title="Inspection history">
@@ -73,8 +75,11 @@ export default function QualityControl() {
             { label: 'Rejected', render: (r) => num(r.rejected) }, { label: 'Reason', key: 'reason' }]} />
         </Loading>
       </V2Panel>
-      <Confirm open={!!dlg && dlg.kind === 'complete'} title={dlg ? `Complete ${dlg.p.poNo}` : ''} busy={act.busy} confirmLabel="Complete & post" onConfirm={submit} onClose={() => setDlg(null)}>
-        {dlg && <p>{num(dlg.p.acceptedQty)} accepted units of {dlg.p.so} are posted to stock (SFG, or FG for the final operation) and released to the next operation. This cannot be repeated.</p>}
+      <Confirm open={!!dlg && dlg.kind === 'complete'} title={dlg ? `Complete ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid} confirmLabel="Complete & book the rolls" onConfirm={submit} onClose={() => setDlg(null)}>
+        {dlg && dlg.kind === 'complete' && (<>
+          <p style={{ marginTop: 0 }}>The {num(dlg.p.acceptedQty)} accepted of {dlg.p.so} become rolls of this operation's item — <b>{dlg.p.spec}/{optionCode(dlg.p.operationKey)}</b> (<b>{dlg.p.spec}/FG</b> after the last operation) — ready for the next operation, each with its sticker. Set-up, wastage and anything not accepted go to the waste item. This cannot be repeated.</p>
+          <RollSplit accepted={dlg.p.acceptedQty} rolls={rolls} setRolls={setRolls} />
+        </>)}
       </Confirm>
       <Confirm open={!!dlg && dlg.kind === 'qc'} title={dlg ? `QC inspection · ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid}
         confirmLabel="Record QC decision" danger={f.decision === 'REJECTED'} onConfirm={submit} onClose={() => setDlg(null)}>
