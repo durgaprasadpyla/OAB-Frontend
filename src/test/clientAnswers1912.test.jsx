@@ -177,3 +177,14 @@ describe('route flow — output item, rolls and sticker', () => {
     expect(screen.getByRole('dialog', { name: 'Output roll stickers' })).toBeTruthy();
   });
 });
+
+import { histDetails } from '../pages/ops/GoLive.jsx';
+describe('Go-live history in words', () => {
+  it('shows a reason, a start date or the orders moved in — never raw data', () => {
+    expect(histDetails('{"reason":"planner errors"}')).toBe('Reason: planner errors');
+    expect(histDetails({ added: 1, leftOut: 0 })).toBe('1 order moved in');
+    expect(histDetails({ added: 3, leftOut: 2 })).toBe('3 orders moved in, 2 left out');
+    expect(histDetails('{"reason":""}')).toBe('—');
+    expect(histDetails({ startDate: '2026-12-21' })).toMatch(/^Start date 21 Dec 2026$/);
+  });
+});

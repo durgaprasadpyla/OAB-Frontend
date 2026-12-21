@@ -12,8 +12,23 @@ import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { v6, num, useLoad } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Table, useAction } from './ui.jsx';
 
+const day = (v) => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : String(v || ''); };
 const when = (ts) => (ts ? new Date(ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'not set');
+
+const HIST = { ON: 'Switched ON', OFF: 'Switched OFF — old flow', MIGRATE: 'Orders moved in', START_DATE: 'Start date set' };
+
+/** The audit details in words: a reason, a start date, or how many orders moved in. */
+export function histDetails(raw) {
+  let d = raw;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return d || '—'; } }
+  if (!d || typeof d !== 'object') return '—';
+  const out = [];
+  if (d.reason) out.push(`Reason: ${d.reason}`);
+  if (d.startDate) out.push(`Start date ${day(d.startDate)}`);
+  if (d.added != null) out.push(`${d.added} order${Number(d.added) === 1 ? '' : 's'} moved in${d.leftOut ? `, ${d.leftOut} left out` : ''}`);
+  return out.length ? out.join(' · ') : '—';
+}
 
 export default function GoLive() {
   const st = useLoad(() => v6.flow(), []);
@@ -107,8 +122,8 @@ export default function GoLive() {
 
         {(f.history || []).length > 0 && (
           <V2Panel title="History">
-            <Table rows={f.history} cols={[{ label: 'When', render: (h) => when(h.ts) }, { label: 'What', key: 'action' }, { label: 'By', key: 'actor' },
-              { label: 'Details', render: (h) => <span style={{ whiteSpace: 'normal' }}>{typeof h.details === 'string' ? h.details : JSON.stringify(h.details || '')}</span> }]} />
+            <Table rows={f.history} cols={[{ label: 'When', render: (h) => when(h.ts) }, { label: 'What', render: (h) => HIST[h.action] || h.action }, { label: 'By', key: 'actor' },
+              { label: 'Details', render: (h) => <span style={{ whiteSpace: 'normal' }}>{histDetails(h.details)}</span> }]} />
           </V2Panel>)}
       </Loading>
 

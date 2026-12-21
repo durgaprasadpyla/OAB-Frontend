@@ -221,3 +221,5 @@
 .v6-out-kind.waste{background:#fdf0e6;color:#b4541a}
 .v6-out-trace{font-family:monospace;font-size:12px;white-space:normal}
 .v6-roll-split{border:1px solid #e3e8ef;border-radius:8px;padding:10px 12px;background:#fafbfc}
+.v6-roll-split input{height:34px;border:1px solid #d8e2ee;border-radius:7px;padding:0 10px;font-size:13px;color:#263850;background:#fff;outline:none}
+.v6-roll-split input:focus{border-color:#1d6fc0;box-shadow:0 0 0 3px rgba(29,111,192,.12)}
