@@ -22,6 +22,8 @@ const day = (v) => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
 };
 const ids = (r, type) => (r.inputs || []).filter((i) => i.type === type).map((i) => i.rollId);
+/** The GRN / adhesive / ink boxes name the received rolls: the server follows earlier operations' rolls back to them. */
+const grnIds = (r, type) => (r.origins ? r.origins : r.inputs || []).filter((i) => i.type === type).map((i) => i.rollId);
 
 /** "PRINTING_2A" → "2A"; an operation without a route option keeps its key — as the server names the item. */
 export function optionCode(key) {
@@ -56,7 +58,7 @@ export function OutputSticker({ roll }) {
           <tr><td className="k">Description</td><td className="v" colSpan={3}>{r.itemName || '—'}</td></tr>
           <tr><td className="k">Roll ID</td><td className="v" colSpan={3} style={{ fontFamily: 'monospace', fontSize: 11 }}>{traceLine(r)}</td></tr>
           <tr><td className="hdr" colSpan={2}>GRN roll ID</td><td className="hdr">Adhesive ID</td><td className="hdr">Ink ID</td></tr>
-          <tr><td className="v c" colSpan={2}>{box(ids(r, 'ROLL'))}</td><td className="v c">{box(ids(r, 'ADHESIVE'))}</td><td className="v c">{box(ids(r, 'INK'))}</td></tr>
+          <tr><td className="v c" colSpan={2}>{box(grnIds(r, 'ROLL'))}</td><td className="v c">{box(grnIds(r, 'ADHESIVE'))}</td><td className="v c">{box(grnIds(r, 'INK'))}</td></tr>
           <tr><td className="k">Quantity</td><td className="v">{`${num(r.qty)} ${r.uom || ''}`}</td><td className="k">Date</td><td className="v">{day(r.ts)}</td></tr>
           <tr><td className="k">Prod. order</td><td className="v">{r.poNo}{r.prodNo ? <div style={{ fontSize: 9 }}>{prodLabel({ ...r, status: 'RELEASED' })}</div> : null}</td><td className="k">Sale order</td><td className="v">{r.so}</td></tr>
         </tbody>

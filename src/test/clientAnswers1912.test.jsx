@@ -188,3 +188,16 @@ describe('Go-live history in words', () => {
     expect(histDetails({ startDate: '2026-12-21' })).toMatch(/^Start date 21 Dec 2026$/);
   });
 });
+
+import { OutputSticker as Sticker2 } from '../pages/ops/OutputRolls.jsx';
+describe('Sticker GRN boxes trace back to the received rolls', () => {
+  it('a laminated roll made from earlier rolls names the GRN film / granules and the adhesive', () => {
+    const roll = { rollCode: 'BLMU-9', itemCode: 'B2001/3A', kind: 'SFG', qty: 145, uom: 'Nos',
+      inputs: [{ rollId: 'BLMU-5', type: 'ROLL' }, { rollId: 'BLMU-7', type: 'ROLL' }, { rollId: 'AD-31', type: 'ADHESIVE' }],
+      origins: [{ rollId: 'GR-31', type: 'ROLL' }, { rollId: 'FR-31', type: 'ROLL' }, { rollId: 'AD-31', type: 'ADHESIVE' }] };
+    const { container } = render(<Sticker2 roll={roll} />);
+    const t = container.textContent;
+    expect(t).toContain('BLMU-5 + BLMU-7 + AD-31');   // Roll ID line: what it was made from
+    expect(t).toContain('GR-31, FR-31');             // GRN roll ID: what came from the suppliers
+  });
+});
