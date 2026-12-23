@@ -21,6 +21,8 @@ import PM from './pages/PM.jsx';
 import Scrap from './pages/Scrap.jsx';
 import Purchase from './pages/Purchase.jsx';
 import HR from './pages/HR.jsx';
+import MyTasks from './pages/MyTasks.jsx';
+import Coordinator from './pages/Coordinator.jsx';
 import RepPortal from './pages/RepPortal.jsx';
 import QuotationDesk from './pages/QuotationDesk.jsx';
 import SalesAdmin from './pages/SalesAdmin.jsx';
@@ -77,6 +79,9 @@ export default function App() {
         <Route path="/scrap" element={<RoleRoute path="/scrap"><Scrap /></RoleRoute>} />
         <Route path="/purchase" element={<RoleRoute path="/purchase"><Purchase /></RoleRoute>} />
         <Route path="/hr" element={<RoleRoute path="/hr"><HR /></RoleRoute>} />
+        {/* HRMS (Dec 2026): every login's own task page; the coordinator's colour board. */}
+        <Route path="/tasks" element={<RoleRoute path="/tasks"><MyTasks /></RoleRoute>} />
+        <Route path="/coordinator" element={<RoleRoute path="/coordinator"><Coordinator /></RoleRoute>} />
         <Route path="/rep" element={<RoleRoute path="/rep"><RepPortal /></RoleRoute>} />
         <Route path="/quotes" element={<RoleRoute path="/quotes"><QuotationDesk /></RoleRoute>} />
         <Route path="/sdashboard" element={<RoleRoute path="/sdashboard"><SalesAdmin /></RoleRoute>} />

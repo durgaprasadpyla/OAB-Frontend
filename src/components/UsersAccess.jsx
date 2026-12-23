@@ -42,6 +42,9 @@ const ROLE_OPTIONS = [
   { v: 'u1', l: 'FG Entry — all other jobs' },
   { v: 'account', l: 'Account — Invoicing' },
   { v: 'dispatch', l: 'Dispatches — open & dispatch invoices' },
+  // HRMS (Dec 2026)
+  { v: 'employee', l: 'Employee — own task page (HR usually creates these)' },
+  { v: 'coordinator', l: 'Coordinator — every employee\'s task board' },
 ];
 const ROLES = ROLE_OPTIONS.map((r) => r.v);
 const roleLabel = (v) => (ROLE_OPTIONS.find((r) => r.v === v) || {}).l || (v || '-');

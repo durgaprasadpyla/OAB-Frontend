@@ -5,6 +5,7 @@ import { specIndex } from '../lib/specs.js';
 import { navTabs, OPS_ROLES, V6_ROLES, landingPath } from '../lib/roles.js';
 import RoleSwitcher from './RoleSwitcher.jsx';
 import { exportAOA } from '../lib/xlsx.js';
+import { useTaskLink, resetTaskLink } from '../lib/taskLink.js';
 import { today } from '../lib/format.js';
 import '../v2.css';
 import '../v2-app.css';
@@ -48,6 +49,11 @@ const ROLE_BAR = {
   u2: { bg: '#0e6fb8', brand: 'BLOOMFLEX', sub: 'FG Entry — StayFresh', signOut: 'Sign Out' },
   account: { bg: '#1a3a6b', brand: 'BLOOMFLEX', sub: 'Account — Invoicing', signOut: 'Sign Out' },
   dispatch: { bg: '#0a5aa0', brand: 'BLOOMFLEX', sub: 'Dispatches', signOut: 'Sign Out' },
+  // HRMS (Dec 2026): an employee's own login (their task page, and the 12-week goals when
+  // the Super Admin made them eligible) and the coordinator who watches everyone's tasks.
+  employee: { bg: '#0a5aa0', brand: 'BLOOMFLEX', sub: 'My Tasks', signOut: 'Sign Out' },
+  coordinator: { bg: '#0a5aa0', brand: 'BLOOMFLEX', sub: 'Task Coordinator', signOut: 'Sign Out',
+    links: [{ to: '/coordinator', label: '🚦 Task board' }] },
 };
 
 
@@ -65,8 +71,12 @@ function linksWithOps(cfg, role) {
   return [...own, { to: '/ops', label: '⚙ Operations' }];
 }
 
-function RoleBar({ cfg, who, switcher, onSignOut, onNav, activePath, role }) {
-  const links = linksWithOps(cfg, role);
+function RoleBar({ cfg, who, switcher, onSignOut, onNav, activePath, role, taskLink }) {
+  let links = linksWithOps(cfg, role);
+  // HRMS: any login linked to an employee record gets its task page beside its own screens.
+  if (taskLink && role !== 'employee' && !links.some((l) => l.to === '/tasks')) {
+    links = [...(links.length ? links : [{ to: landingPath(role), label: cfg.sub || 'Home' }]), { to: '/tasks', label: '✅ My tasks' }];
+  }
   return (
     <>
       <header className="v2-top">
@@ -101,11 +111,13 @@ export default function Shell() {
   const nav = useNavigate();
   const loc = useLocation();
 
+  const taskLink = useTaskLink(user);
   const tabs = navTabs(role);
+  if (taskLink && tabs.length) tabs.push({ to: '/tasks', label: '✅ My tasks' });
   const isPanelRole = !OPS_ROLES.includes(role);
   const roleBar = ROLE_BAR[role];
 
-  function signOut() { logout(); nav('/login', { replace: true }); }
+  function signOut() { resetTaskLink(); logout(); nav('/login', { replace: true }); }
 
   function tabActive(t) {
     if (t.match === '/ops') return loc.pathname.startsWith('/ops');
@@ -160,6 +172,7 @@ export default function Shell() {
           onNav={(to) => nav(to)}
           activePath={loc.pathname}
           role={role}
+          taskLink={taskLink}
         />
         {body}
       </div>
@@ -179,6 +192,13 @@ export default function Shell() {
             {error ? '⚠ Sync error' : saving ? '⏳ Syncing…' : '☁ Synced'}
           </span>
           <RoleSwitcher variant="hdr" />
+          {/* HRMS: a panel login without a tab bar (HR) reaches its task page from here. */}
+          {taskLink && isPanelRole && loc.pathname !== '/tasks' && (
+            <button className="v2-tbtn" onClick={() => nav('/tasks')}>✅ My tasks</button>
+          )}
+          {taskLink && isPanelRole && loc.pathname === '/tasks' && (
+            <button className="v2-tbtn" onClick={() => nav(landingPath(role))}>← Back</button>
+          )}
           {!isPanelRole && (
             <button className="v2-tbtn" onClick={backup}>⬇ Backup</button>
           )}

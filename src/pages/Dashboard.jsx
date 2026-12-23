@@ -29,6 +29,7 @@ import DropdownAdmin from '../components/DropdownAdmin.jsx';
 import GrnAdmin, { RmPriceAdmin } from '../components/GrnAdmin.jsx';
 import MasterData from './MasterData.jsx';
 import Modal from '../components/Modal.jsx';
+import EmployeesScores from '../components/EmployeesScores.jsx';
 import { despatchLocationRowsFor } from '../lib/repFlow.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -52,6 +53,8 @@ const TABS = [
   { k: 'leads', label: '🌱 Leads' },
   { k: 'kam', label: '🎯 Customer KAM & Targets' },
   { k: 'users', label: '👤 Users & Access' },
+  // HRMS (Dec 2026): every employee's task score and 12-week goal score; edit their tasks.
+  { k: 'employees', label: '👥 Employees' },
   { k: 'dropdowns', label: '🧩 Drop-down selections' },
   { k: 'master', label: '🗂 Machines' },
   { k: 'routes', label: '🛣 Routes' },
@@ -127,6 +130,7 @@ export default function Dashboard() {
       {tab === 'rmprices' && <RmPriceAdmin />}
       {tab === 'alerts' && <MasterData only={['alerts']} title="🔔 Stock Alerts" subtitle="Open low-stock shortages and notifications." />}
       {tab === 'users' && <UsersAccess />}
+      {tab === 'employees' && <EmployeesScores />}
       {tab === 'audit' && <AuditLog />}
       {tab === 'system' && <SystemPanel />}
     </div>

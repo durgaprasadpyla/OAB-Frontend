@@ -228,6 +228,54 @@ export const hrApi = {
   updatePayrollLine: (runId, lineId, body) => api(`/api/hr/payroll/${encodeURIComponent(runId)}/lines/${encodeURIComponent(lineId)}`, { method: 'PUT', body }),
   finalisePayroll: (runId) => api(`/api/hr/payroll/${encodeURIComponent(runId)}/finalise`, { method: 'POST' }),
   setExit: (id, body) => api(`/api/hr/employees/${encodeURIComponent(id)}/exit`, { method: 'POST', body }),
+
+  // ── HRMS (Dec 2026): leave booked by HR, the exit checklist, the employee's login, tasks ──
+  managerOptions: (p) => api('/api/hr/manager-options' + qs(p)),
+  peerOptions: (p) => api('/api/hr/peer-options' + qs(p)),
+  bookLeave: (body) => api('/api/hr/leaves', { method: 'POST', body }),
+  cancelLeave: (id) => api(`/api/hr/leave-requests/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  defaultEntitlement: (body) => api('/api/hr/leave-entitlements/default', { method: 'POST', body }),
+  exitCheck: (id) => api(`/api/hr/employees/${encodeURIComponent(id)}/exit-check`),
+  saveClearance: (id, body) => api(`/api/hr/employees/${encodeURIComponent(id)}/clearance`, { method: 'PUT', body }),
+  linkLogin: (id, body) => api(`/api/hr/employees/${encodeURIComponent(id)}/login`, { method: 'POST', body }),
+  unlinkLogin: (id) => api(`/api/hr/employees/${encodeURIComponent(id)}/login`, { method: 'DELETE' }),
+  listTasks: (p) => api('/api/hr/tasks' + qs(p)),
+  createTask: (body) => api('/api/hr/tasks', { method: 'POST', body }),
+  updateTask: (id, body) => api('/api/hr/tasks/' + encodeURIComponent(id), { method: 'PUT', body }),
+  cancelTask: (id, reason) => api(`/api/hr/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason } }),
+};
+
+/**
+ * HRMS task desk (/api/tasks/**): the employee's own tasks and score, the reporting
+ * manager's team + delegation, the 12-week goals, the coordinator's board and the Super
+ * Admin's Employees tab.
+ */
+export const tasksApi = {
+  me: () => api('/api/tasks/me'),
+  board: () => api('/api/tasks/board'),
+  done: (taskId, dueDate, note) => api('/api/tasks/done', { method: 'POST', body: { taskId, dueDate, note } }),
+  score: (p) => api('/api/tasks/score' + qs(p)),
+  team: (p) => api('/api/tasks/team' + qs(p)),
+  reporteeScore: (id, p) => api(`/api/tasks/team/${encodeURIComponent(id)}/score` + qs(p)),
+  delegate: (body) => api('/api/tasks/delegate', { method: 'POST', body }),
+  cancel: (id, reason) => api(`/api/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason } }),
+  coordinator: (p) => api('/api/tasks/coordinator' + qs(p)),
+
+  goals: () => api('/api/tasks/goals'),
+  addGoal: (body) => api('/api/tasks/goals', { method: 'POST', body }),
+  updateGoal: (id, body) => api('/api/tasks/goals/' + encodeURIComponent(id), { method: 'PUT', body }),
+  removeGoal: (id) => api('/api/tasks/goals/' + encodeURIComponent(id), { method: 'DELETE' }),
+  completeGoal: (id, completed) => api(`/api/tasks/goals/${encodeURIComponent(id)}/complete`, { method: 'PUT', body: { completed } }),
+  addTactic: (goalId, body) => api(`/api/tasks/goals/${encodeURIComponent(goalId)}/tactics`, { method: 'POST', body }),
+  updateTactic: (id, body) => api('/api/tasks/tactics/' + encodeURIComponent(id), { method: 'PUT', body }),
+  removeTactic: (id) => api('/api/tasks/tactics/' + encodeURIComponent(id), { method: 'DELETE' }),
+  weekCard: () => api('/api/tasks/goals/week'),
+  scoreWeek: (answers) => api('/api/tasks/goals/week', { method: 'POST', body: { answers } }),
+
+  adminEmployees: () => api('/api/tasks/admin/employees'),
+  adminEmployee: (id) => api('/api/tasks/admin/employees/' + encodeURIComponent(id)),
+  adminScore: (id, p) => api(`/api/tasks/admin/employees/${encodeURIComponent(id)}/score` + qs(p)),
+  setGoal: (id, body) => api(`/api/tasks/admin/employees/${encodeURIComponent(id)}/goal`, { method: 'PUT', body }),
 };
 
 /** Forced password change after a first login or an admin reset. */

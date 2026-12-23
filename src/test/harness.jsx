@@ -37,7 +37,7 @@ function findRow(oab, so) {
  * Options: conflictOnce { [moduleId]: true } — the next /rest POST to that module
  * returns 409 once (simulating a concurrent writer).
  */
-export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, failRead = {}, role = 'user', user = 'superstar', meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false } = {}) {
+export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, failRead = {}, role = 'user', user = 'superstar', meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false, tasks = null } = {}) {
   const saved = [];
   const versions = {};
   Object.entries(KEY_TO_ID).forEach(([key, id]) => { versions[id] = modules[key] != null ? 1 : 0; });
@@ -363,10 +363,68 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       })));
     }
 
+    // ── HRMS task desk (/api/tasks/**) — served from the `tasks` fixture. Without one the
+    // login is simply not linked to an employee (GET /me → {linked:false}).
+    if (u.includes('/api/tasks/')) {
+      const path = u.split('/api/tasks/')[1].split('?')[0];
+      const t = tasks || {};
+      if (method === 'GET') {
+        if (path === 'me') return res(200, t.me || { linked: false });
+        if (path === 'board') return t.board ? res(200, t.board) : res(403, { message: 'Your login is not linked to an employee record yet' });
+        if (path === 'score' || /^team\/\d+\/score$/.test(path) || /^admin\/employees\/\d+\/score$/.test(path)) {
+          if (t.scoreCalls) t.scoreCalls.push(path + (u.includes('?') ? '?' + u.split('?')[1] : ''));
+          return res(200, t.score || { from: '2026-12-14', to: '2026-12-20', rows: [], total: { due: 0 } });
+        }
+        if (path === 'team') return res(200, t.team || { reportees: [], delegated: [] });
+        if (path === 'coordinator') return t.coordinator ? res(200, t.coordinator) : res(403, { message: 'forbidden' });
+        if (path === 'goals') return t.goals ? res(200, t.goals) : res(403, { message: 'You are not set up for the 12-week goals' });
+        if (path === 'goals/week') return res(200, t.weekCard || { week: 1, tactics: [] });
+        if (path === 'admin/employees') return t.adminEmployees ? res(200, t.adminEmployees) : res(403, { message: 'forbidden' });
+        if (/^admin\/employees\/\d+$/.test(path)) {
+          const id = Number(path.split('/')[2]);
+          return res(200, (t.adminEmployee && t.adminEmployee[id]) || { employee: { id, goalEligible: false }, tasks: [], scores: {}, goals: { eligible: false, cycle: null, history: [] } });
+        }
+        return res(404, { message: 'No route ' + path });
+      }
+      saved.push({ tasksPath: path, method, body });
+      if (path === 'done') {
+        const r = t.doneResponse || { onTime: true, delayMin: 0, message: 'Wow you completed this task on time today' };
+        if (t.board) {
+          const mark = (o) => (o.taskId === body.taskId && o.dueDate === body.dueDate
+            ? { ...o, status: r.onTime ? 'DONE_ON_TIME' : 'DONE_LATE', onTime: r.onTime, delayMin: r.delayMin, canMark: false } : o);
+          t.board = { ...t.board, todays: (t.board.todays || []).map(mark), overdue: (t.board.overdue || []).filter((o) => !(o.taskId === body.taskId && o.dueDate === body.dueDate)) };
+        }
+        return res(200, r);
+      }
+      if (path === 'delegate') return res(201, { id: 9001, ...body, typeLabel: body.adhoc ? 'Delegated ad hoc' : 'Delegated', status: 'ACTIVE' });
+      if (path === 'goals/week') return res(200, t.goals || {});
+      if (/^admin\/employees\/\d+\/goal$/.test(path)) return res(200, { eligible: !!body.eligible, cycle: body.eligible ? { startDate: body.startDate, currentWeek: 1, endDate: '2027-03-07' } : null, goals: [], history: [] });
+      return res(200, t.goals || { ok: true });
+    }
+
     // ── HR (/api/hr/**) — served from the `hr` fixture when a test supplies one.
     // Without a fixture every HR call 403s, which is what a non-HR role really sees.
     if (u.includes('/api/hr/')) {
       if (!hr) return res(403, { error: 'forbidden' });
+      // Mirror HrExitService.exitCheck: the equipment, the logins, the live tasks and who in
+      // the department can take them; the letters unlock only when every answer is yes.
+      const GONE = ['Left', 'Resigned', 'Terminated', 'Inactive'];
+      const exitCheckOf = (id) => {
+        const emp = (hr.employees || []).find((e) => e.id === id) || {};
+        return {
+          employee: emp, assets: emp.assets || [], access: emp.access || [], login: { username: emp.loginUsername || null },
+          tasks: (hr.tasks || []).filter((x) => x.employeeId === id && x.status !== 'CANCELLED'),
+          reassignTo: (hr.employees || []).filter((e) => e.id !== id && e.departmentId === emp.departmentId && !GONE.includes(e.status)),
+          allClear: [...(emp.assets || []).map((a) => a.returned), ...(emp.access || []).map((a) => a.disabled)].every(Boolean),
+        };
+      };
+      const applyAnswers = (id, b) => {
+        hr.employees = (hr.employees || []).map((e) => (e.id !== id ? e : {
+          ...e,
+          assets: (e.assets || []).map((a) => { const x = (b.assets || []).find((y) => y.id === a.id); return x ? { ...a, returned: x.returned } : a; }),
+          access: (e.access || []).map((a) => { const x = (b.access || []).find((y) => y.id === a.id); return x ? { ...a, disabled: x.disabled } : a; }),
+        }));
+      };
       const path = u.split('/api/hr/')[1].split('?')[0];
       const query = Object.fromEntries(new URLSearchParams(u.includes('?') ? u.split('?')[1] : ''));
 
@@ -411,6 +469,11 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
           return res(200, list);
         }
         if (path === 'audit') return res(200, hr.audit || []);
+        // HRMS (Dec 2026) reads
+        if (path === 'manager-options') return res(200, hr.managerOptions || (hr.employees || []).filter((e) => /manager|head|director/i.test(String(e.designation || '')) && String(e.id) !== String(query.excludeId)));
+        if (path === 'peer-options') return res(200, (hr.employees || []).filter((e) => String(e.departmentId) === String(query.departmentId) && String(e.id) !== String(query.excludeId) && !['Left', 'Resigned', 'Terminated', 'Inactive'].includes(e.status)));
+        if (path === 'tasks') return res(200, (hr.tasks || []).filter((x) => x.status !== 'CANCELLED' && (!query.employeeId || String(x.employeeId) === String(query.employeeId))));
+        if (/^employees\/\d+\/exit-check$/.test(path)) return res(200, hr.exitCheck || exitCheckOf(Number(path.split('/')[1])));
         if (/^employees\/\d+\/documents$/.test(path)) return res(200, hr.documents || []);
         // Mirror HrService.getEmployeeProfile: the list row + documents + leave data.
         if (/^employees\/\d+$/.test(path)) {
@@ -464,8 +527,15 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         hr.employees = (hr.employees || []).map((e) => (e.id === id
           ? (body.left ? { ...e, status: 'Left', exitDate: body.lastWorkingDay, leftReason: body.leftReason } : { ...e, status: 'Active', exitDate: null, leftReason: null })
           : e));
+        if (body.left && (hr.tasks || []).some((x) => x.employeeId === id && x.status !== 'CANCELLED') && !(body.reassign || []).length) {
+          return res(400, { message: 'Reassign or cancel every task first' });
+        }
+        applyAnswers(id, body);
+        (body.reassign || []).forEach((r) => {
+          hr.tasks = (hr.tasks || []).map((x) => (x.id !== r.taskId ? x : r.cancel ? { ...x, status: 'CANCELLED' } : { ...x, employeeId: r.toEmployeeId }));
+        });
         const emp = hr.employees.find((e) => e.id === id);
-        return res(200, { ...emp, experienceYears: 2.4, experienceText: '2 years 5 months' });
+        return res(200, { ...emp, experienceYears: 2.4, experienceText: '2 years 5 months', clearance: exitCheckOf(id) });
       }
       if (/^employees\/\d+\/increments$/.test(path)) {
         const id = Number(path.split('/')[1]);
@@ -531,6 +601,47 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         const status = path.endsWith('approve') ? 'Approved' : 'Rejected';
         hr.leaveRequests = (hr.leaveRequests || []).map((r) => (r.id === id ? { ...r, status } : r));
         return res(200, { id, status });
+      }
+      // HRMS writes
+      if (/^employees\/\d+\/clearance$/.test(path)) {
+        const id = Number(path.split('/')[1]);
+        applyAnswers(id, body);
+        return res(200, exitCheckOf(id));
+      }
+      if (path === 'leaves' && method === 'POST') {
+        if (hr.bookLeaveError) return res(400, { message: hr.bookLeaveError });
+        const emp = (hr.employees || []).find((e) => e.id === Number(body.employeeId)) || {};
+        const row = { id: (hr.leaveRequests || []).length + 700, employeeId: emp.id, employeeName: emp.fullName, empCode: emp.empCode,
+          leaveType: { CL: 'Casual Leave', EL: 'Earned Leave', LOP: 'Loss of Pay' }[body.kind], leaveCode: body.kind, fromDate: body.fromDate, toDate: body.toDate, days: 1, status: 'Approved', approver: 'hradmin' };
+        hr.leaveRequests = [...(hr.leaveRequests || []), row];
+        const key = body.kind === 'CL' ? 'clAvailable' : body.kind === 'EL' ? 'elAvailable' : null;
+        if (key) hr.employees = (hr.employees || []).map((e) => (e.id === emp.id ? { ...e, [key]: (e[key] || 0) - 1, leavesRemaining: (e.leavesRemaining || 0) - 1 } : e));
+        return res(201, row);
+      }
+      if (/^leave-requests\/\d+\/cancel$/.test(path)) {
+        const id = Number(path.split('/')[1]);
+        hr.leaveRequests = (hr.leaveRequests || []).map((r) => (r.id === id ? { ...r, status: 'Cancelled' } : r));
+        return res(200, { id, status: 'Cancelled' });
+      }
+      if (/^tasks\/\d+$/.test(path) && method === 'PUT') {
+        const id = Number(path.split('/')[1]);
+        hr.tasks = (hr.tasks || []).map((x) => (x.id === id ? { ...x, ...body, frequencyLabel: body.frequency || x.frequencyLabel } : x));
+        return res(200, hr.tasks.find((x) => x.id === id));
+      }
+      if (/^tasks\/\d+\/cancel$/.test(path)) {
+        const id = Number(path.split('/')[1]);
+        hr.tasks = (hr.tasks || []).map((x) => (x.id === id ? { ...x, status: 'CANCELLED' } : x));
+        return res(200, { id, status: 'CANCELLED' });
+      }
+      if (path === 'tasks' && method === 'POST') {
+        const row = { id: 3000 + (hr.tasks || []).length, kind: 'CHECKLIST', typeLabel: 'Checklist', status: 'ACTIVE', frequencyLabel: body.frequency, ...body };
+        hr.tasks = [...(hr.tasks || []), row];
+        return res(201, row);
+      }
+      if (/^employees\/\d+\/login$/.test(path) && method === 'POST') {
+        const id = Number(path.split('/')[1]);
+        hr.employees = (hr.employees || []).map((e) => (e.id === id ? { ...e, loginUsername: body.username } : e));
+        return res(200, { username: body.username, exists: true, role: body.password ? 'employee' : 'pm', personal: !!body.password });
       }
       if (path === 'leave-requests' && method === 'POST') {
         const row = { id: (hr.leaveRequests || []).length + 500, status: 'Pending', ...body };
@@ -654,7 +765,7 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
 }
 
 /** Render a screen inside Router + Auth + Data providers with seeded modules. */
-export function renderApp(ui, { modules = {}, role = 'user', user = 'superstar', route = '/', conflictOnce = {}, forbidRead = {}, failRead = {}, meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false, repId = '' } = {}) {
+export function renderApp(ui, { modules = {}, role = 'user', user = 'superstar', route = '/', conflictOnce = {}, forbidRead = {}, failRead = {}, meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false, repId = '', tasks = null } = {}) {
   localStorage.setItem('blm_token', 't');
   localStorage.setItem('blm_user', user);
   localStorage.setItem('blm_role', role);
@@ -663,7 +774,7 @@ export function renderApp(ui, { modules = {}, role = 'user', user = 'superstar',
   if (repId) { localStorage.setItem('blm_rep_id', repId); localStorage.setItem('blm_rep_name', user); }
   else { localStorage.removeItem('blm_rep_id'); localStorage.removeItem('blm_rep_name'); }
   const mods = JSON.parse(JSON.stringify(modules));
-  const saved = installFetch(mods, { conflictOnce, forbidRead, failRead, role, user, meRole, meUnauthorized, hr, mustChangePassword });
+  const saved = installFetch(mods, { conflictOnce, forbidRead, failRead, role, user, meRole, meUnauthorized, hr, mustChangePassword, tasks });
   const utils = render(
     <MemoryRouter initialEntries={[route]}>
       <AuthProvider>
