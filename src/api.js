@@ -74,6 +74,9 @@ export const ordersApi = {
   createSalesOrders: (body) => api('/api/sales-orders', { method: 'POST', body }),
   // V6: a key per Generate — a retried or double-clicked request returns the first invoice instead of billing twice
   createInvoice: (body, idemKey) => api('/api/invoices', { method: 'POST', body, headers: idemKey ? { 'Idempotency-Key': idemKey } : {} }),
+  // 23.12: Bloomflex's transport cost on an invoice already raised (never billed, so the
+  // invoice's amount and GST stay as issued). Refused (409) where freight was billed.
+  setBloomflexFreight: (no, freight) => api('/api/invoices/bloomflex-freight', { method: 'POST', body: { no, freight } }),
   dispatch: (body) => api('/api/oab-rows/dispatch', { method: 'POST', body }),
   close: (so) => api('/api/oab-rows/close', { method: 'POST', body: { so } }),
   reopen: (so) => api('/api/oab-rows/reopen', { method: 'POST', body: { so } }),

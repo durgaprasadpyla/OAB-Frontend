@@ -35,6 +35,11 @@ export const DROPDOWN_DEFS = [
   // master for the same reason as Departments and Store Locations — the PAdmin
   // Item Master, which is where the picker is used, cannot read the sales blob.
   { key: 'uoms', label: 'UOM', where: 'PAdmin — Item Master · Stores GRN', type: 'list', master: 'uom' },
+  // 23.12: "I should be able to add the material types and then add the sub group … link
+  // the existing material types with the subgroup … similarly the specialty should also be
+  // linked to the material type and the subgroup." Kept in the purchase blob beside the
+  // items (lib/materialTaxonomy.js), which the PAdmin Item Master reads.
+  { key: 'materialTaxonomy', label: 'Material Types, Sub Groups & Specialities', where: 'PAdmin — Item Master (Add New Item)', type: 'taxonomy', superadminOnly: true, panel: 'taxonomy' },
   // HR 2.0: "designations I shall add for the drop-down options from the super admin
   // in the dashboard under drop-down selections … with respect to the department".
   // Backed by hr_designation (per department) — the HR login only picks from it.

@@ -7,6 +7,8 @@ import { masterApi, storesApi, hrApi } from '../api.js';
 import { DROPDOWN_DEFS, DD_DEFAULTS, UOM_DEFAULTS, ddList, ddPatch, ddIsOverridden } from '../lib/dropdowns.js';
 import { syncDespatchMaster, effectiveDespatchList } from '../lib/despatchSync.js';
 import { INVOICE_UOMS, invoiceUOM } from '../lib/pricing.js';
+import MaterialTaxonomyPanel from './MaterialTaxonomyPanel.jsx';
+import { catalogueItems, materialTypesOf, taxonomyOf } from '../lib/materialTaxonomy.js';
 import {
   defaultDensity, densityList, printingMachines, laminationMachines, machineKey, machineLabel, parseWidths,
 } from '../lib/specSheet.js';
@@ -29,6 +31,8 @@ export default function DropdownAdmin() {
   const { mods, save, loading } = useData();
   const { role } = useAuth();
   const sales = mods.sales || {};
+  const purchase = mods.purchase || {};
+  const materialTypeCount = useMemo(() => materialTypesOf(catalogueItems(purchase), taxonomyOf(purchase)).length, [purchase]);
 
   // Master-backed categories (Departments, §5) are Super-Admin-only. The sales dropdown
   // editor (SalesAdmin, sadmin) shows only the sales-blob lists, unchanged.
@@ -215,6 +219,7 @@ export default function DropdownAdmin() {
                           : d.master === 'uom' ? (uoms.filter((x) => x.active !== false).length || UOM_DEFAULTS.length)
                             : d.master === 'designation' ? desigs.filter((x) => x.active !== false).length
                               : d.master ? depts.filter((x) => x.active !== false).length
+                                : d.panel === 'taxonomy' ? materialTypeCount
                                 : d.panel === 'tooling' ? Object.keys(sales.machine_tooling || {}).length
                                   : d.panel === 'density' ? densityList(sales).length : ddList(sales, d.key).length})</span>
                       {!d.master && ddIsOverridden(sales, d.key) && <span className="tag tb" style={{ fontSize: 9, marginLeft: 6 }}>custom</span>}
@@ -228,7 +233,9 @@ export default function DropdownAdmin() {
         </div>
       </div>
 
-      {def.panel === 'invoiceUom' ? (
+      {def.panel === 'taxonomy' ? (
+        <MaterialTaxonomyPanel purchase={purchase} save={save} />
+      ) : def.panel === 'invoiceUom' ? (
         <><InvoiceUomPanel sales={sales} save={save} forms={ddList(sales, 'despatch')} />
           <JssUomImport save={save} /></>
       ) : def.panel === 'density' ? (

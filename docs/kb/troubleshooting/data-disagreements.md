@@ -37,3 +37,16 @@ move it into `src/lib/` and call it from both.
 BOMs once lived in two unconnected places (QC's normalized `bom` tables and the module 13 blob),
 so QC-entered recipes didn't appear in Super Admin → BOM. They are now layered via
 `plannedBomMap()` in `src/lib/bom.js`. If a new screen reads only one of them, it will disagree.
+
+## 5. A figure nobody types in
+
+Example (Dec 2026): Transport Reports showed **₹0 borne by Bloomflex** for Amazon although the
+Customer Master says Bloomflex bears Amazon's transport. The borne-by logic was right; every one
+of the 65 Bloomflex-borne invoices simply had **Freight = 0**, because the Freight box was where
+freight is *billed*, and Bloomflex's own cost was never billed so nobody typed it. Fix: the report
+lists those invoices (`awaitingBloomflexFreight()` in `src/lib/transport.js`) with a box per
+invoice that saves through `POST /api/invoices/bloomflex-freight`, and the invoice page hints at
+it. That endpoint refuses invoices whose freight was billed to the customer.
+
+**How to check:** before changing a report's logic, read the stored values it adds up. If they are
+all 0, the gap is in capture, not in the sum.

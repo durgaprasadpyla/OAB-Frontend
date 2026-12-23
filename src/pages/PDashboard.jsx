@@ -15,6 +15,7 @@ import PoLineFilters, { useItemMaster } from '../components/PoLineFilters.jsx';
 import { EMPTY_PO_FILTERS, filterPoLines, flattenPoLines, groupByPo, isOpenPo, poLineContext, poLineOptions, poStatus } from '../lib/poLines.js';
 import { OnHand } from './Stores.jsx';
 import { linkedByHand, setLink, specialtiesFor, usedUnder } from '../lib/specialtyLinks.js';
+import { allSpecialtiesOf, allSubGroupsOf, materialTypesOf, subGroupIndex, subGroupsIn, taxonomyOf } from '../lib/materialTaxonomy.js';
 
 // Native port of the legacy Purchase Admin ("P Dashboard") — a tabbed admin page
 // over module 6 (purchase) and module 8 (scrap). Ported from index.html:
@@ -917,7 +918,7 @@ function SpecialtyLinks({ rows, matTypes, subGroupsByMat, specialties, links, on
   const [sg, setSg] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
-  const sgs = mt ? [...(subGroupsByMat.get(mt) || [])].sort((a, b) => a.localeCompare(b)) : [];
+  const sgs = mt ? subGroupsIn(subGroupsByMat, mt) : [];
   const used = mt && sg ? usedUnder(rows, mt, sg) : {};
   const byHand = mt && sg ? linkedByHand(links, mt, sg).map((v) => v.toLowerCase()) : [];
   async function toggle(sp, on) {
@@ -1053,13 +1054,16 @@ function ItemMaster() {
   const suppliersFor = (code) => [...new Set(asl.filter((r) => r.itemCode === code).map((r) => r.company).filter(Boolean))]; // (imSuppliersFor 6816)
 
   // Filter dropdown options: every material type / sub-group across the whole catalog. (imPopulateFilters)
+  // 23.12: plus the material types / sub groups the Super Admin keeps under Dashboard →
+  // Drop-down selections → Material Types, Sub Groups & Specialities (lib/materialTaxonomy.js).
+  const tax = useMemo(() => taxonomyOf(purchase), [purchase]);
   const matTypes = useMemo(
-    () => [...new Set([...aslItems.map((m) => m.ref.materialType), ...extra.map((r) => r.materialType)].map((v) => String(v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [aslItems, extra],
+    () => materialTypesOf([...aslItems.map((m) => m.ref), ...extra], tax),
+    [aslItems, extra, tax],
   );
   const subGroups = useMemo(
-    () => [...new Set([...aslItems.map((m) => m.ref.subGroup), ...extra.map((r) => r.subGroup)].map((v) => String(v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [aslItems, extra],
+    () => allSubGroupsOf([...aslItems.map((m) => m.ref), ...extra], tax),
+    [aslItems, extra, tax],
   );
 
   // Issues 3.1 — the Add/Edit form's pickers.
@@ -1067,21 +1071,13 @@ function ItemMaster() {
   // what already exists, so an item added with a brand-new value simply makes that
   // value available to the next one. No extra master list to keep in step.
   const allRows = useMemo(() => [...aslItems.map((m) => m.ref), ...extra], [aslItems, extra]);
-  const distinct = (key) => [...new Set(allRows.map((r) => String(r[key] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const specialties = useMemo(() => distinct('specialty'), [allRows]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Every speciality items carry, plus any the Super Admin linked to a pair (23.12).
+  const specialties = useMemo(() => allSpecialtiesOf(allRows, purchase.specialtyLinks || {}), [allRows, purchase.specialtyLinks]);
   // Which sub-groups live under each material type (FILM → AF BOPP, …), so the
-  // Sub Group picker narrows to the chosen material instead of listing the lot.
-  const subGroupsByMat = useMemo(() => {
-    const m = new Map();
-    allRows.forEach((r) => {
-      const sg = String(r.subGroup || '').trim();
-      if (!sg) return;
-      const mt = String(r.materialType || '').trim();
-      if (!m.has(mt)) m.set(mt, new Set());
-      m.get(mt).add(sg);
-    });
-    return m;
-  }, [allRows]);
+  // Sub Group picker narrows to the chosen material instead of listing the lot —
+  // from the items AND the Super Admin's links (23.12). Keyed case-insensitively:
+  // read it through subGroupsIn(), never .get().
+  const subGroupsByMat = useMemo(() => subGroupIndex(allRows, tax), [allRows, tax]);
 
   // Issues 2.0: nothing is edited in the table directly. A TOP FORM (like the
   // Add-New-Supplier page) adds items; a radio picks a row to edit in that form.
@@ -1146,7 +1142,7 @@ function ItemMaster() {
   const formSubGroups = useMemo(() => {
     const mt = String(imForm.materialType || '').trim();
     if (!mt || mt === NEW) return subGroups;
-    return [...(subGroupsByMat.get(mt) || [])].sort((a, b) => a.localeCompare(b));
+    return subGroupsIn(subGroupsByMat, mt);
   }, [imForm.materialType, subGroups, subGroupsByMat]);
   // 18.11: the Speciality picker offers only what is linked to the chosen Material
   // Type + Sub Group — by an item already carrying it, or ticked below by hand.
@@ -1163,8 +1159,8 @@ function ItemMaster() {
   function setImMaterialType(v) {
     setImForm((f) => {
       const mt = String(v || '').trim();
-      const allowed = mt && mt !== NEW ? subGroupsByMat.get(mt) : null;
-      const keepSub = !allowed || !f.subGroup || f.subGroup === NEW || allowed.has(f.subGroup);
+      const allowed = mt && mt !== NEW ? subGroupsIn(subGroupsByMat, mt).map((v) => v.toLowerCase()) : null;
+      const keepSub = !allowed || !f.subGroup || f.subGroup === NEW || allowed.includes(String(f.subGroup).trim().toLowerCase());
       return { ...f, materialType: v, subGroup: keepSub ? f.subGroup : '' };
     });
   }
@@ -1406,13 +1402,18 @@ function ItemMaster() {
         <div className="fbar">
           <div className="ctitle" style={{ margin: 0 }}>🗂 Item Master <span className="tag tgr">{extra.length}</span></div>
           <input placeholder="Search item…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select value={matF} onChange={(e) => setMatF(e.target.value)} aria-label="Filter by material type">
+          <select value={matF} onChange={(e) => {
+            const v = e.target.value;
+            setMatF(v);
+            // 23.12: a sub group that is not under the newly chosen type is dropped
+            if (v && subF && !subGroupsIn(subGroupsByMat, v).some((x) => x.toLowerCase() === subF.toLowerCase())) setSubF('');
+          }} aria-label="Filter by material type">
             <option value="">All Material Types</option>
             {matTypes.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
           <select value={subF} onChange={(e) => setSubF(e.target.value)} aria-label="Filter by sub-group">
             <option value="">All Sub-Groups</option>
-            {subGroups.map((t) => <option key={t} value={t}>{t}</option>)}
+            {(matF ? subGroupsIn(subGroupsByMat, matF) : subGroups).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
           <span style={{ flex: 1 }} />
           <button className="btn btn-s" onClick={exportXlsx} disabled={busy}>⬇ Export</button>

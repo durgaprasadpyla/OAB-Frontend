@@ -190,7 +190,9 @@ The single list of item codes used by Purchase, Stores, the BOM, QC and MIS.
 2. Enter the **Description** (required).
 3. Pick **Material Type**, **Sub Group**, **Specialty** and **UOM** from the dropdowns. Each list
    offers the existing values plus **＋ Add new …** to type a new one. Sub Group narrows to the
-   chosen material type.
+   chosen material type, and Specialty to the chosen sub group: what items already use, plus what
+   the Super Admin linked under **Dashboard → 🧩 Drop-down selections → Material Types, Sub Groups &
+   Specialities**.
 4. Enter **Microns** and **Width (mm)**, and choose the **Department**.
 5. Click **＋ Add Item** (or **💾 Update Item** when editing; **Cancel** to stop editing).
 
@@ -202,7 +204,8 @@ Rules the app enforces:
   film rolls are allocated and slit by width.
 - Saving an item also updates the same code on every supplier row in the ASL.
 
-**The item list**: search, filter by **All Material Types** / **All Sub-Groups**,
+**The item list**: search, filter by **All Material Types** / **All Sub-Groups** (the sub-group
+filter narrows to the chosen material type),
 **⬇ Export**, **⬆ Import** and **💾 Save**.
 
 - **⬆ Import** reads an Excel file; existing item codes are **overwritten** (description, material

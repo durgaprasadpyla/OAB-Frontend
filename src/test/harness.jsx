@@ -114,6 +114,20 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       return res(200, { no: body.no, items: (body.packingList || []).length });
     }
 
+    // 23.12: Bloomflex's transport cost on a saved invoice — refused where freight was
+    // billed to the customer (Module1Service.setBloomflexFreight). Before the generic POST.
+    if (u.includes('/api/invoices/bloomflex-freight') && method === 'POST') {
+      const entry = ((modules.oab && modules.oab.INV_REG) || []).find((e) => e.no === body.no);
+      if (!entry) return res(404, { status: 404, message: 'No invoice ' + body.no + ' in the register' });
+      const h = entry.header || (entry.header = {});
+      if (!/^\s*bloomflex\s*$/i.test(String(h.freightBorneBy || '')) && num(h.freight) > 0) {
+        return res(409, { status: 409, message: 'Invoice ' + body.no + ' billed freight to the customer' });
+      }
+      h.freight = num(body.freight); h.freightBorneBy = 'Bloomflex';
+      recordOab('/api/invoices/bloomflex-freight', body);
+      return res(200, { no: body.no, freight: h.freight, freightBorneBy: 'Bloomflex' });
+    }
+
     // 27.11 Dispatches: mark an invoice Opened — matched before the generic POST.
     if (u.includes('/api/invoices/open') && method === 'POST') {
       const entry = ((modules.oab && modules.oab.INV_REG) || []).find((e) => e.no === body.no);

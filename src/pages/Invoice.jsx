@@ -339,6 +339,13 @@ export default function Invoice() {
                 {isBloomflex(h.freightBorneBy) && num(h.freight) > 0 && (
                   <div style={{ fontSize: 10, color: 'var(--i3)', marginTop: 2 }}>Not charged on this invoice; recorded as Bloomflex&rsquo;s cost.</div>
                 )}
+                {/* 23.12: every Bloomflex-borne invoice had freight 0, so the Transport Report
+                    showed Bloomflex spending nothing — say what the box is for here. */}
+                {isBloomflex(h.freightBorneBy) && !(num(h.freight) > 0) && (
+                  <div style={{ fontSize: 10, color: '#7A5000', marginTop: 2 }} aria-label="Bloomflex freight hint">
+                    Enter what Bloomflex pays the transporter in Freight &mdash; it is not charged to the customer, and the Transport Report needs it. It can also be added later there.
+                  </div>
+                )}
               </div>
               <div className="fg"><label>GST Type</label>
                 <select value={h.gstType} onChange={(e) => set({ gstType: e.target.value })}>
