@@ -437,6 +437,15 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         if (path === 'advances') return res(200, (hr.advances || []).filter((a) => query.includeClosed || a.status !== 'Closed'));
         if (path === 'payroll') return res(200, hr.payroll || { month: query.month, runId: null, status: 'Preview', lines: [] });
         if (/^employees\/\d+\/salary-history$/.test(path)) return res(200, hr.salaryHistory || []);
+        // HR salaries (Dec 2026): pay settings, leave additions, the attendance grid, the
+        // salary run, APB and statutory dues — served from fixtures the tests supply.
+        if (path === 'pay-settings') return res(200, hr.paySettings || { locations: [], holidays: [] });
+        if (path === 'leave-credits') return res(200, (hr.leaveCredits || []).filter((c) => !query.employeeId || String(c.employeeId) === String(query.employeeId)));
+        if (path === 'attendance') return res(200, hr.attendance || { month: query.month, days: [], employees: [] });
+        if (path === 'salary-run') return res(200, hr.salaryRun || { month: query.month, label: query.month, daysInMonth: 30, lines: [], totals: {} });
+        if (path === 'apb') return res(200, hr.apb || { year: Number(query.year), rows: [] });
+        if (path === 'statutory') return res(200, hr.statutory || { year: Number(query.year), months: [], pfDue: 0, esiDue: 0, ptDue: 0 });
+        if (/^statutory\/\d{4}-\d{2}$/.test(path)) return res(200, hr.statutoryMonth || { month: path.split('/')[1], rows: [] });
         if (/^documents\/\d+\/file$/.test(path)) return res(200, { id: Number(path.split('/')[1]), title: 'aadhaar.pdf', docType: 'Aadhaar', data: 'data:application/pdf;base64,AAAA' });
         if (path === 'meta') {
           return res(200, hr.meta || {
@@ -637,6 +646,57 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         const row = { id: 3000 + (hr.tasks || []).length, kind: 'CHECKLIST', typeLabel: 'Checklist', status: 'ACTIVE', frequencyLabel: body.frequency, ...body };
         hr.tasks = [...(hr.tasks || []), row];
         return res(201, row);
+      }
+      // HR salaries writes — mirror HrSalaryService closely enough for the screens.
+      if (path === 'attendance' && method === 'PUT') {
+        if (hr.attendanceError) return res(409, { message: hr.attendanceError });
+        const g = hr.attendance;
+        (body.changes || []).forEach((c) => {
+          const row = (g.employees || []).find((e) => e.employeeId === c.employeeId);
+          if (!row) return;
+          row.cells = { ...(row.cells || {}) };
+          if (!c.status) delete row.cells[c.date];
+          else if (['CL', 'EL', 'CO', 'LOP'].includes(c.status)) row.cells[c.date] = { leave: c.status, lop: c.status === 'LOP', leaveFrom: c.date, leaveTo: c.date };
+          else row.cells[c.date] = { s: c.status, canteen: !!c.canteen, ot: c.otHours ?? null };
+        });
+        return res(200, g);
+      }
+      if (/^salary-run\/\d{4}-\d{2}\/pay$/.test(path) && method === 'POST') {
+        const run = hr.salaryRun;
+        run.lines = run.lines.map((l) => ((body.employeeIds || []).includes(l.employeeId) ? { ...l, status: 'Paid', paidOn: body.paidOn, canPay: false } : l));
+        run.totals = { ...(run.totals || {}), paid: run.lines.filter((l) => l.status === 'Paid').length };
+        return res(200, { ...run, paidNow: body.employeeIds });
+      }
+      if (/^salary-run\/\d{4}-\d{2}\/lines\/\d+$/.test(path) && method === 'PUT') {
+        const empId = Number(path.split('/')[3]);
+        const run = hr.salaryRun;
+        run.lines = run.lines.map((l) => {
+          if (l.employeeId !== empId) return l;
+          const n = { ...l };
+          if ('advance' in body) { n.advanceOverride = body.advance; n.advance = body.advance ?? l.advanceSuggested; }
+          if ('tds' in body) { n.tdsOverride = body.tds; n.tds = body.tds ?? l.tdsDefault; }
+          if ('arrears' in body) n.arrearsInput = body.arrears;
+          n.totalDeductions = (n.pf || 0) + (n.esi || 0) + (n.pt || 0) + (n.canteen || 0) + (n.guestHouse || 0) + (n.advance || 0) + (n.tds || 0);
+          n.netSalary = (n.subtotal || 0) - n.totalDeductions;
+          return n;
+        });
+        return res(200, run);
+      }
+      if (/^salary-run\/\d{4}-\d{2}\/lines\/\d+\/undo$/.test(path) && method === 'POST') {
+        const empId = Number(path.split('/')[3]);
+        const run = hr.salaryRun;
+        run.lines = run.lines.map((l) => (l.employeeId === empId ? { ...l, status: 'Unpaid', paidOn: null, canPay: true } : l));
+        return res(200, run);
+      }
+      if (path === 'leave-credits' && method === 'POST') {
+        const emp = (hr.employees || []).find((e) => e.id === Number(body.employeeId)) || {};
+        hr.leaveCredits = [{ id: 950 + (hr.leaveCredits || []).length, employeeId: emp.id, empCode: emp.empCode, fullName: emp.fullName, ...body, createdBy: 'hradmin' }, ...(hr.leaveCredits || [])];
+        return res(200, emp);
+      }
+      if (path === 'statutory-payments' && method === 'POST') {
+        hr.statutory = { ...hr.statutory, months: (hr.statutory.months || []).map((m) => (m.month !== body.payMonth ? m
+          : { ...m, [body.kind.toLowerCase()]: { ...m[body.kind.toLowerCase()], due: 0, payment: { id: 1, kind: body.kind, paidOn: body.paidOn, reference: body.reference, amount: body.amount, payments: [{ id: 1, amount: body.amount, paidOn: body.paidOn, reference: body.reference }] } } })) };
+        return res(200, hr.statutory);
       }
       if (/^employees\/\d+\/login$/.test(path) && method === 'POST') {
         const id = Number(path.split('/')[1]);

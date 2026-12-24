@@ -45,7 +45,7 @@ export function ScoreBadge({ score, goal, onOpen, label = 'This week', size = 'l
         <span style={{ display: 'flex', flexDirection: 'column' }}>
           {size === 'lg' && <span style={{ fontSize: 11, color: 'var(--i3)', fontWeight: 600 }}>{label} · on time</span>}
           {onTime == null
-            ? <span style={{ fontSize: Math.floor(big * 0.45), fontWeight: 600, lineHeight: 1.6, color: 'var(--i3)' }}>nothing due</span>
+            ? <span style={{ fontSize: Math.floor(big * 0.45), fontWeight: 600, lineHeight: 1.6, color: 'var(--i3)', whiteSpace: 'nowrap' }}>nothing due</span>
             : <span style={{ fontSize: big, fontWeight: 800, lineHeight: 1.05, color: band ? band.fg : 'var(--i3)' }}>{pctText(onTime)}</span>}
         </span>
         {onTime != null && (

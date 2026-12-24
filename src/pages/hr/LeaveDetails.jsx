@@ -14,9 +14,11 @@ import { useHr, Problem, err, num } from './ui.jsx';
 const KINDS = [
   { v: 'CL', l: 'Casual leave' },
   { v: 'EL', l: 'Earned leave' },
+  // HR-SALARIES: a comp off — added under Leave additions with the day worked — is booked here too.
+  { v: 'CO', l: 'Comp off' },
   { v: 'LOP', l: 'Loss of pay' },
 ];
-const KIND_TAG = { CL: ['#e8effc', '#1a4fa0'], EL: ['#e6f4ea', '#1e7e34'], LOP: ['#fdecea', '#c62828'] };
+const KIND_TAG = { CL: ['#e8effc', '#1a4fa0'], EL: ['#e6f4ea', '#1e7e34'], CO: ['#f1e8fc', '#6a3fb5'], LOP: ['#fdecea', '#c62828'] };
 
 /** Days between two ISO dates, both included, Sundays left out — as the server counts. */
 export function workingDays(from, to) {
@@ -54,7 +56,7 @@ export default function LeaveDetails() {
   const days = workingDays(draft.fromDate, draft.toDate);
   const unsplit = (emps.data || []).filter((e) => !e.leaveSplit);
 
-  const available = emp ? (draft.kind === 'CL' ? emp.clAvailable : draft.kind === 'EL' ? emp.elAvailable : null) : null;
+  const available = emp ? (draft.kind === 'CL' ? emp.clAvailable : draft.kind === 'EL' ? emp.elAvailable : draft.kind === 'CO' ? (emp.coAvailable ?? 0) : null) : null;
   const short = emp && draft.kind !== 'LOP' && (available == null || days > num(available));
 
   function pick(e) {
@@ -116,6 +118,7 @@ export default function LeaveDetails() {
               <span>Leaves available <b>{fmtN(emp.leavesRemaining)}</b> of {fmtN(emp.leavesTotal)}</span>
               <span>CL available <Balance v={emp.clAvailable} low={2} /></span>
               <span>EL available <Balance v={emp.elAvailable} low={2} /></span>
+              {num(emp.coCredited) > 0 && <span>Comp off available <Balance v={emp.coAvailable} /></span>}
               {num(emp.lopTaken) > 0 && <span style={{ color: 'var(--red)' }}>Loss of pay this year <b>{fmtN(emp.lopTaken)}</b></span>}
             </div>
             {!emp.leaveSplit && (
@@ -137,7 +140,7 @@ export default function LeaveDetails() {
             <div className="fbar" style={{ marginBottom: 0 }}>
               <span style={{ fontSize: 12, color: 'var(--i2)' }}>
                 {days ? <><b>{days}</b> working day{days === 1 ? '' : 's'} (Sundays not counted)</> : 'Check the dates'}
-                {short ? <strong style={{ color: 'var(--red)' }}> · only {fmtN(available || 0)} {draft.kind} left — book the rest as {draft.kind === 'CL' ? 'earned leave or ' : ''}loss of pay</strong> : null}
+                {short ? <strong style={{ color: 'var(--red)' }}> · only {fmtN(available || 0)} {draft.kind === 'CO' ? 'comp off' : draft.kind} left — {draft.kind === 'CO' ? 'add the comp off under Leave additions first, or ' : ''}book the rest as {draft.kind === 'CL' ? 'earned leave or ' : ''}loss of pay</strong> : null}
               </span>
               <span style={{ flex: 1 }} />
               <button className="btn btn-s" onClick={() => setSel('')}>Cancel</button>

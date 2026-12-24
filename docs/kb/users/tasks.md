@@ -8,7 +8,7 @@
 - Any other login that HR has **linked** to an employee record (for example a Plant Manager or HR
   itself) — a **✅ My tasks** button opens the same page.
 - **Coordinator** (role `coordinator`) — the colour board of everyone's tasks.
-- **Super Admin** — **📊 Dashboard → 👥 Employees** for every employee's scores and tasks.
+- **Super Admin** — **👥 HR Dashboard → 🎯 Employee scores** for every employee's scores and tasks.
 
 Tasks come from two places: **HR** gives **checklist** tasks (HR → ✅ Tasks, see the
 [HR guide](hr.md#-tasks)); the **reporting manager** gives **delegated** tasks, periodic or
@@ -134,9 +134,9 @@ task or person. The board refreshes every 2 minutes. HR and the Super Admin can 
 
 ---
 
-## 👥 Employees (Super Admin)
+## 🎯 Employee scores (Super Admin)
 
-**📊 Dashboard → 👥 Employees** lists every current employee with **Live tasks**, **This week**
+**👥 HR Dashboard → 🎯 Employee scores** lists every current employee with **Live tasks**, **This week**
 (score and completion), **Till date**, and for those on a 12-week goal **12-week · this week** and
 **12-week · overall** (professional goals only). Someone with no task due in a period shows **nothing due**
 rather than a score. Checklist tasks show **HR** as the giver; delegated ones show the manager.

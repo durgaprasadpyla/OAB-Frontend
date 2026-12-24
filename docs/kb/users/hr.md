@@ -2,10 +2,11 @@
 
 ## Who this is for
 
-- **HR login** (role `hr`) — the person who keeps employee records, runs monthly salaries,
-  records advances, increments, bonus and leave, and marks exits.
-- **Super Admin** — sees exactly the same screen from the **👥 HR** tab in the main menu, and is
-  the only person who can create departments and designations (see
+- **HR login** (role `hr`) — the person who keeps employee records, marks attendance, pays the
+  monthly salaries, pays PF / ESI / PT, and records advances, APB, increments, leave and exits.
+- **Super Admin** — sees the same screen from the **👥 HR Dashboard** tab in the main menu, plus
+  one more tab, **🎯 Employee scores** (see [Employee scores](#-employee-scores-super-admin-only)).
+  The Super Admin is also the only person who can create departments and designations (see
   [Departments and designations](#departments-and-designations)).
 
 Nobody else can open HR. The server refuses HR data to every other login, so even a direct link
@@ -18,23 +19,27 @@ shows *"You do not have permission to view HR data."*
    **Choose a new password** before you can continue: enter the **Current password**, a
    **New password** and **Confirm new password**. The new one must be different from the old one.
 3. You land on **Human Resources**. The HR login has no other menu tabs — everything is on this one
-   page, split into seven tabs across the top. If HR's own login is linked to an employee record,
+   page, split into ten tabs across the top. If HR's own login is linked to an employee record,
    a **✅ My tasks** button at the top opens HR's own task page (see the [Tasks guide](tasks.md)).
 
 Forgot your password? There is no self-service reset — the **Forgot password?** link tells you to
 contact an administrator (the Super Admin resets it under Dashboard → Users & Access).
 
-## The seven HR tabs
+## The HR tabs
 
 | Tab | Use it to |
 |---|---|
-| 📊 **Overview** | See every active employee at a glance and who is due an appraisal |
-| 👥 **Employee details** | Add and edit employees, salary structure and documents |
-| 💰 **Salary & advances** | Run monthly salaries, export the bank sheet, record advances |
-| 📈 **Increments & Bonus** | Record salary revisions; set each person's annual bonus |
-| 🌴 **Leave details** | Book casual / earned leave or loss of pay; see every balance; maintain leave types |
+| 📊 **Overview** | See every active employee at a glance, who is due an appraisal, and birthdays / work anniversaries coming up |
+| 👥 **Employee details** | Add and edit employees, the gross-based salary, PF / ESI numbers and documents |
+| 🗓 **Attendance** | Mark each day of the month: present, absent, leave, canteen and OT hours |
+| 💰 **Salary processing** | Work out and pay the month's salaries, download the bank letter, pay APB, record advances, set guest-house and canteen rates and holidays |
+| 🧾 **Salary slips** | View and print the computer-generated pay slip of every paid salary |
+| 🏛 **HR Statutory Compliances** | See PF, ESI and PT owed month by month, mark them paid, download the statements |
+| 📈 **Increments & Bonus** | Record salary revisions |
+| 🌴 **Leave details** | Book leave; add CL / EL / comp offs; see every balance; maintain leave types |
 | ✅ **Tasks** | Give each employee their checklist tasks — what, how (proof), how often, by when |
 | 🛠 **Admin details** | Mark employees as left with the exit checklist and letters (or current again); see the HR audit log |
+| 🎯 **Employee scores** | *Super Admin only* — everyone's task and 12-week goal scores |
 
 ---
 
@@ -48,6 +53,9 @@ Department, Designation, Reporting manager, Official phone, Office location, Dat
   overdue (*"N days overdue"*).
 - Use the search box to find someone by name, code, department, designation, manager or location.
 - **↻ Refresh** re-reads the list.
+- **Coming up this week** (above the list) shows a chip for every birthday and work anniversary in
+  the next 7 days, for example *Asha Rao — 4 years with us in 5 days (29/12/2026)*. It is hidden
+  when there is none.
 
 ---
 
@@ -88,10 +96,23 @@ Select the **radio button** next to a name to bring that employee to the top of 
      employee is on booked leave, their checklist and delegated tasks show on the peer's task page
      as *Covering for &lt;name&gt;*. Pick the department first.
    - **Employment Type**, **Work Location** (closed lists), **Previous employment**, **Remarks**.
-5. **Salary details**: CTC, Monthly cash, APB, **APB payout in** (1 month / 2 months),
-   **APB month 1** (and **APB month 2** if paid in two parts), ESI, PF, PT, Insurance, Take-home.
-   - **Take-home fills itself in** as CTC − APB − monthly cash − ESI − PF − PT − insurance. You may
-     overwrite it.
+5. **Salary details** — everything starts from the **actual gross salary**:
+   - **Actual gross salary \*** (a month), **Special allowance**, **Cash part — monthly** (the part
+     paid by hand, not to the bank) and **Hired for (hours a day)** (used for OT).
+   - The grey **breakdown** under them fills itself in: **Actual basic** = 50% of the gross,
+     **Actual HRA** = 40% of the basic, **Actual conveyance** ₹800 and **Actual medical** ₹700 up to
+     a ₹21,000 gross (₹1,600 and ₹1,250 above), **Actual other** = the rest, then **Actual gross**,
+     **Special allowance** and **Actual net salary** = gross + special.
+   - **APB (a year)**, **APB to be paid** (**Once** or **Twice** — twice means two halves) and the
+     **APB payable month(s)**.
+   - **Stays in the company guest house** (Yes / No — the rent of their work location is deducted
+     every month) and **PF applies** (Yes / No).
+   - **TDS a month (if in a tax bracket)** and **OT rate per hour (optional)** — left blank, the OT
+     rate is (gross + special) ÷ days in the month ÷ hours a day, and the box shows that figure.
+   - **UAN number (PF)**, **PF member ID** and **ESI number** — they print on the pay slip and the
+     statutory statements.
+   - An employee saved before December 2026 may only have the old CTC. The form says so; enter the
+     gross to start paying them through Salary processing.
 6. **Documents**: four upload fields — **Aadhaar card**, **PAN card**, **Previous employment
    letters**, **Previous bank statements**. Files picked before the employee is saved are uploaded
    automatically as soon as you save. A ✓ shows once a document is on file; use **View** to open it
@@ -130,46 +151,151 @@ Rules the app enforces:
   but is left unchanged unless you pick one of today's options.
 - A salary **revision with a future date** is not made here — use **Increments & Bonus**.
 
-The employee list shows Leaves remaining, CTC, Take-home, Monthly cash, APB, whether Aadhaar / PAN
-are on file, Previous employment and Status.
+The employee list shows Leaves remaining, **Gross**, **Actual net** (*not set* when only the old CTC
+is on file), Monthly cash, APB, whether Aadhaar / PAN are on file, Previous employment and Status.
 
 ---
 
-## 💰 Salary & advances
+## 🗓 Attendance
 
-Two buttons at the top switch between **Monthly salaries** and **Advances**.
+One grid per month: a row for every employee, a column for every day. Sundays and holidays are
+shaded; days before joining or after leaving are hatched. Pick the **month**, and narrow the rows by
+unit, department or name.
 
-### Monthly salaries
+**Marking a day**
 
-1. Choose the **Salary month**. Until a run exists you see a **preview** built from current
-   salaries and advances (*"a preview cannot be edited"*).
-2. Click **＋ Create salary run**. The run is created from everyone's current salary.
-3. Edit the line boxes — type into a box and click away to save. Editable columns:
-   Days present, Cash part, Advance deduction, Canteen deduction, PF, PT, ESI / insurance,
-   Deductions, if any, Loss of pay, Bonus included.
-   - Advance, PF, PT and ESI are **filled in automatically** and can be corrected.
-   - A **highlighted bonus** means bonus is pending for this month — enter the amount in
-     **Bonus included** to pay it.
-   - **Net payable** = Take-home − advance − canteen − other deductions − loss of pay + bonus.
-4. **↻ Refresh auto figures** re-pulls the automatic figures before you finalise.
-5. **⬇ Export for the bank** downloads the payment Excel for the month.
-6. **✓ Finalise &lt;month&gt;** locks the run. On confirmation, advance repayments are booked
-   against each advance and bonus payouts are recorded. **A finalised run can no longer be
-   edited.**
+1. Click a day. A bar opens above the grid with **P** (present), **A** (absent), **CL**, **EL**,
+   **CO** (comp off), **LOP** (loss of pay) and **✕** (clear), a **canteen** tick and an **OT hours**
+   box.
+2. The keyboard works too: **P**, **A**, **C** (canteen on / off), **Del** (clear) and the arrow keys
+   to move.
+3. Changes show at once but are **not saved** until you click **💾 Save (N)**; **Discard** throws them
+   away.
 
-The tiles at the top show **Employees**, **To the bank**, **Cash part** and **Bonus pending this
-month**.
+**Row tools** — **✓ Mark unmarked working days present** fills every empty working day of the month
+(or one row) with P; **🍽 Canteen on every present day** ticks canteen on every P.
+
+**The totals** at the end of each row: **Paid** days, **P**, **Leave**, **LOP**, **Canteen**,
+**OT h** and **Unmarked**. Unmarked working days have a dashed outline and count as loss of pay until
+they are marked.
+
+**Leave on the grid is real leave.** A CL / EL / CO / LOP put on the grid books a one-day leave on
+**Leave details** (and the balance drops); leave booked on Leave details shows on the grid by itself,
+so a day is never counted twice. A leave of more than one day can only be changed on Leave details.
+Sunday is the weekly off, so no leave is needed on it — a P on a Sunday or holiday counts as an
+extra day worked.
+
+Once a salary is paid, that employee's row for the month is **🔒 paid** and cannot be changed (undo
+the payment first).
+
+---
+
+## 💰 Salary processing
+
+Four buttons at the top: **Salary processing**, **APB**, **Advances** and **Pay settings**.
+
+### Salaries for the month
+
+Pick the **month**. Every current employee's salary is worked out from the attendance grid and the
+employee form, the way the November 2026 payroll workbook does it:
+
+- **Paid days** = days present + Sundays / holidays + paid leave. Absent days, LOP and unmarked days
+  are loss of pay.
+- **Earned** = the actual salary × paid days ÷ days in the month, part by part (basic, HRA, …).
+- **OT** = OT hours × the OT rate. **Arrears** (typed in) are added.
+- **Deductions**: PF (12% of the earned basic, capped at a ₹25,000 basic, when PF applies), ESI
+  (0.75%, for a gross up to ₹21,000), PT (₹0 up to ₹15,000, ₹150 up to ₹20,000, ₹200 above), canteen
+  (canteen days × the employee's share of a meal), guest-house rent, the advance instalment and TDS.
+- **Net salary** = earned + OT + arrears − deductions. The **cash part** is paid by hand; the rest
+  goes to the bank.
+
+The tiles at the top show **Employees**, **Net salary (all)**, **Ticked to pay** and **Statutory
+deducted** (PF / ESI / PT). Filter by unit, department, name and **Paid and unpaid / Unpaid only /
+Paid only**.
+
+**HR's inputs on the line** — **Advance**, **TDS** and **Arrears** boxes. Leave a box empty to use the
+default (shown in grey: the advance instalment, the TDS on the employee form, no arrears); type a
+figure to change it for this month. Click away to save.
+
+**Warnings** (⚠ under the name) — for example *No gross salary on the employee form*, *N working days
+not marked on the attendance grid*, *No bank account — not in the bank report*, or an advance more
+than what is still owed. A salary with no gross, deductions above the salary or a month still to
+come cannot be ticked.
+
+**Paying**
+
+1. Tick the salaries to pay (the box at the top ticks every one that can be paid).
+2. Click **Pay N salaries**. In the dialog set **Paid on** and **Pay from our CC account (for the
+   letter)** — the account is remembered on this computer.
+3. Click **🏦 Pay and download the bank letter**. The salaries are frozen as paid, the advance
+   instalments are booked, and the **Bank Sheet** Excel downloads: the letter to the bank with every
+   bank-paid employee's account, IFSC, branch and amount, and the total.
+
+A paid line shows **✓ Paid &lt;date&gt;**; it no longer moves if attendance, rates or holidays change.
+**⬇ Bank letter (paid)** downloads the letter again for a paid date. **Undo** takes a payment back
+(and the advance instalment with it) — it is refused once PF, ESI or PT for that month is marked paid.
+
+**Downloads** — **⬇ Salary sheet** (the full sheet in the workbook's columns), **⬇ Cash sheet** (the
+cash parts to hand over). Click a name to see that employee's **pay slip**.
+
+### APB
+
+**Annual performance bonus — &lt;year&gt;** lists everyone with an APB on their salary: the **APB**,
+how it is **Paid in** (once, or two halves in the chosen months), **Paid**, **Balance** and **Due
+now**. To record a payment, check the amount (it starts at what is due), choose **Bank** or **Cash**
+and the month, and click **Record**. A payment shows as a chip; **✕** on it removes it. What is paid
+comes off the balance, and the APB can never be overpaid. **⬇ APB sheet** downloads the year.
 
 ### Advances
 
 1. Under **Record a salary advance** choose the **Employee**, enter **Advance taken**,
    **To be repaid in (instalments)**, **Taken on** and an optional **Advance note**.
 2. Click **＋ Record advance**. The amount must be more than zero and instalments at least 1.
-3. The **Advances** list shows Current take-home, Advance taken, To be repaid in (editable),
-   Per month, Repaid, Balance, **Balance instalments** and Status.
+3. The **Advances** list shows Current gross, Advance taken, To be repaid in (editable), Per month,
+   Repaid, Balance, **Balance instalments** and Status.
 
-Repayments are booked **automatically when a salary run is finalised** — you do not enter them by
-hand. Balance instalments = what is still owed ÷ the instalment.
+The instalment is deducted on the month's salary line (change it in the line's **Advance** box) and
+booked against the advance **when the salary is paid**.
+
+### Pay settings
+
+- **Guest house and canteen — per unit**: for each work location, the **guest-house rent a month**,
+  the **meal cost** and the **employee pays** % — the per-meal employee and company parts show
+  beside them. Click **💾 Save** on the row.
+- **Holidays**: add a date and a name, or **✕** to remove one. Holidays are paid days off, like
+  Sundays.
+
+---
+
+## 🧾 Salary slips
+
+**Salary slips — &lt;month&gt;** lists every paid salary of the month with payable days, earnings,
+deductions, net pay and the paid date. **View** opens the slip; **🖨 Print** prints one;
+**🖨 Print N slips** prints them all, one per page.
+
+The slip follows the company's format: BLOOMFLEX PVT.LTD and the address, *SALARY PAY SLIP
+&lt;MONTH-YEAR&gt;*, the employee's details (ID, designation, department, joining date, bank, ESI no,
+PF no, UAN, account number), the days (total, leave, LOP, payable, OT hours), the earnings and
+deductions table, the net pay in figures and words, and *This is a computer-generated pay slip and
+needs no signature.* Salaries not paid yet have no slip — the list says how many.
+
+---
+
+## 🏛 HR Statutory Compliances
+
+**HR statutory compliances — &lt;year&gt;** shows, for each month, the PF (employee 12% + employer
+13%), ESI (0.75% + 3.25%) and PT on the salaries paid, and the tiles show what is **still to pay**
+for each.
+
+1. Click **Mark paid** under PF, ESI or PT. The amount owed is filled in; enter the **date** and the
+   **challan / reference** and save.
+2. The month then shows **✓ Paid &lt;date&gt; · &lt;reference&gt;**; **✕** takes the latest payment back.
+3. If a salary for that month is paid **after** PF / ESI / PT was paid, the extra owed shows as
+   **Pay the rest ₹N**.
+
+**Statements** opens the month's per-employee figures (UAN / ESI number, earned basic and gross, PF,
+EPS, employer shares, ESI, PT, paid days and NCP days); **⬇ EPF · ESI · PT sheets** downloads them
+as Excel.
 
 ---
 
@@ -180,21 +306,23 @@ Two buttons switch between **Increments** and **Bonus**.
 ### Increments
 
 1. In the **Increments** list, click **✎ Edit** on an employee.
-2. The **Increment — &lt;name&gt;** card shows their Designation, joining date and salary, and last
-   increment amount and date, with a **Current** and **Revised** column for each salary component.
+2. The **Increment — &lt;name&gt;** card shows their Designation, joining date and joining gross, and
+   last increment amount and date, with a **Current** and **Revised** column for the **Gross
+   salary**, **Special allowance**, **APB** and **Cash part**.
 3. Enter the revised figures, **Revised salary effective from \*** (required) and optionally
-   **Next increment due on**.
-4. Click **💾 Save**. The revised CTC must be more than zero.
+   **Next increment due on**. The line under the card says the increment, for example
+   *Increment: ₹2,000 a month on the gross.*
+4. Click **💾 Save**. The revised gross must be more than zero.
 
-Click **History** on any row to see the employee's full **Salary history** (each revision, its
-effective date, CTC, take-home, APB, cash and increment).
+From the effective date the revised salary is the one Salary processing uses. Click **History** on
+any row to see the employee's full **Salary history** (each revision, its effective date, gross,
+APB, cash and increment).
 
 ### Bonus
 
-The **Annual bonus** table lists every employee with **Annual bonus** (editable), **To be paid on**
-(the payout month), **Annual bonus paid** and **Annual bonus pending**. Paid and pending are worked
-out from the bonus included in **finalised** salary runs this year; the payout month decides when
-the salary sheet suggests the bonus.
+The **Annual bonus** table is from before December 2026: its paid figures came from the old salary
+runs and no longer change. The annual performance bonus (APB) on each salary is now paid under
+**Salary processing → APB**.
 
 ---
 
@@ -214,14 +342,26 @@ can still be changed on Employee details.
 
 1. Select the **radio button** next to the employee. The **Book leave — &lt;name&gt;** card at the top
    shows their balances.
-2. Set **From** and **To**, pick **Casual leave**, **Earned leave** or **Loss of pay**, and an
-   optional **Reason**.
+2. Set **From** and **To**, pick **Casual leave**, **Earned leave**, **Comp off** or **Loss of pay**,
+   and an optional **Reason**. **Comp off available** shows once a comp off has been added.
 3. The card counts the **working days** (Sundays are not counted) and warns in red when the days are
    more than the CL / EL left — book the rest as earned leave or loss of pay. Loss of pay has no cap.
 4. Click **💾 Save leave**. The balances in the list update at once.
 
 The days on booked leave are left out of the employee's task score, and their tasks go to their
 **peer** for those days.
+
+### Leave additions — casual leave, earned leave, comp off
+
+CLs and ELs on top of the yearly entitlement, and comp offs for a Sunday or holiday worked:
+
+1. Choose the **Employee** — their CL, EL and comp off available show under the form.
+2. Pick **Casual leave**, **Earned leave** or **Comp off** and the **Days** (half days allowed).
+3. For CL / EL set **Added on** (they count for that calendar year); for a comp off set the **Day
+   worked (Sunday / holiday)** instead. Add an optional note and click **＋ Add**.
+
+**Added so far** lists every addition with who added it; **✕** removes one. A comp off stays until
+it is taken.
 
 ### Leave taken
 
@@ -233,7 +373,8 @@ to sign. Requests made under the old apply-and-approve flow, if any are still wa
 ### Leave types
 
 At the bottom of the tab, **Leave Types** lists each type with its **Default days** and whether it is
-**Active**. Casual Leave, Earned Leave and Loss of Pay are the three the booking card uses.
+**Active**. Casual Leave, Earned Leave, Comp Off and Loss of Pay are the four the booking card and
+the attendance grid use.
 
 ---
 
@@ -311,6 +452,15 @@ experience, reason and the exit clearance.
 
 ---
 
+## 🎯 Employee scores (Super Admin only)
+
+Every current employee with their **Live tasks**, task score **This week** and **Till date**, and the
+12-week goal score this week and overall. On-time % is the score — green 90 and above, orange
+75–89, red below 75. Select an employee to see and change their tasks. (This was the Employees tab
+under Dashboard; it moved here in December 2026.)
+
+---
+
 ## Departments and designations
 
 HR **reads** departments and designations but cannot create them. They are maintained by the
@@ -336,13 +486,21 @@ Designations (HR). The form shows this hint itself.
 The Employees list hides leavers by default. Change **Status** to **All statuses (incl. left)**, or
 look in **Admin details → Left employees**.
 
-**A salary line won't let me type.**
-Either the month is still a **preview** (click **＋ Create salary run** first) or the run is
-**Finalised** and locked.
+**A salary can't be ticked to pay.**
+Read the ⚠ under the name: usually there is no gross on the employee form, or the deductions are
+more than the salary. A month that has not started cannot be paid.
+
+**The salary looks low — paid days are short.**
+Working days not marked on the attendance grid count as loss of pay. Mark them (or use
+**✓ Mark unmarked working days present**) and the line updates.
+
+**I need to change a paid salary.**
+Click **Undo** on the line, fix the attendance or inputs, and pay it again. Undo is refused once
+PF, ESI or PT for that month is marked paid — take that payment back first on HR Statutory
+Compliances.
 
 **Why didn't an advance reduce this month?**
-Advance repayments are booked when the month's salary run is **finalised**, not when the run is
-created.
+The advance instalment is booked when the salary is **paid**, not before.
 
 **The Reporting Manager list doesn't have the person I want.**
 Only management / office people and the supervisors of the employee's own department are offered —
@@ -368,7 +526,7 @@ department on the next save.
 
 - [Getting started](getting-started.md)
 - [Tasks and scores](tasks.md) — the employee's task page, reporting managers, the coordinator, 12-week goals
-- [Super Admin](superadmin.md) — Drop-down selections, user management, the Employees tab
+- [Super Admin](superadmin.md) — Drop-down selections, user management, the HR Dashboard
 - [Operations / Superstar](operations-superstar.md) · [Purchase](purchase.md) · [Sales](sales.md)
 - [Planning](planning.md) · [Stores](stores.md) · [QC / JSS](qc-jss.md) ·
   [FG, Account and Dispatch](fg-account-dispatch.md) · [Scrap](scrap.md)

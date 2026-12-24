@@ -33,7 +33,7 @@ Admin is also the only login that can **create and delete users**, maintain the 
 | **📊 Dispatch by SO** | Ordered vs dispatched vs balance per SO | [operations-superstar.md](operations-superstar.md) |
 | **🚚 Dispatches** | Invoices waiting to be opened and dispatched | [fg-account-dispatch.md](fg-account-dispatch.md) |
 | **📊 Dashboard** | The Business Dashboard — masters, prices, users, reports | this guide |
-| **👥 HR** | Human Resources | [hr.md](hr.md) |
+| **👥 HR Dashboard** | Human Resources, plus the Employee scores tab | [hr.md](hr.md) |
 | **💼 S Dashboard** | Sales admin dashboard | [sales.md](sales.md) |
 | **📦 P Dashboard** | Purchase admin dashboard | [purchase.md](purchase.md) |
 | **🗂 Planning** | PPC — Production Planning Dashboard (links to weekly, daily board, production, reports) | [planning.md](planning.md) |

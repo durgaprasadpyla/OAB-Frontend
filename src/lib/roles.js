@@ -85,7 +85,8 @@ export function navTabs(role) {
   if (role === 'superadmin') tabs.push({ to: '/dashboard', label: '📊 Dashboard' });
   // Superadmin keeps the full operations view AND gets an HR tab; role 'hr' has
   // an HR-only workspace and never reaches these ops tabs at all.
-  if (role === 'superadmin') tabs.push({ to: '/hr', label: '👥 HR' });
+  // HR-SALARIES: "Next to the Dashboard there is the HR tab. We'll make it the HR Dashboard."
+  if (role === 'superadmin') tabs.push({ to: '/hr', label: '👥 HR Dashboard' });
   if (role === 'superadmin') tabs.push({ to: '/sdashboard', label: '💼 S Dashboard' });
   if (role === 'padmin' || role === 'superadmin') tabs.push({ to: '/pdashboard', label: '📦 P Dashboard' });
   // Enhancements 2.0 §6: Master Data is NOT a main-header tab — it is a tab INSIDE the
