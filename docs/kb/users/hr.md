@@ -151,6 +151,16 @@ Rules the app enforces:
   but is left unchanged unless you pick one of today's options.
 - A salary **revision with a future date** is not made here — use **Increments & Bonus**.
 
+**Comp offs** — on a saved employee, under the task page login:
+
+- **Given**, **Taken** and **Available** comp offs. The **Available** number (and **📄 Remarks / print**)
+  opens the comp-off sheet: the employee's name, ID, department, designation and reporting manager,
+  every comp off with the **day worked**, the **remarks** HR entered, when and by whom, and every comp
+  off taken. **🖨 Print** prints it.
+- **＋ Give a comp off** — the **Day worked** (a weekly off or holiday, not a future day), the **Days**
+  (half days allowed) and the **Remarks** (required — what the day's work was).
+- **✕** on a line removes a comp off (not once it has been taken).
+
 The employee list shows Leaves remaining, **Gross**, **Actual net** (*not set* when only the old CTC
 is on file), Monthly cash, APB, whether Aadhaar / PAN are on file, Previous employment and Status.
 
@@ -158,22 +168,26 @@ is on file), Monthly cash, APB, whether Aadhaar / PAN are on file, Previous empl
 
 ## 🗓 Attendance
 
-One grid per month: a row for every employee, a column for every day. Sundays and holidays are
-shaded; days before joining or after leaving are hatched. Pick the **month**, and narrow the rows by
-unit, department or name.
+One grid per month: a row for every employee, a column for every day. Each employee's **weekly off**
+(set per unit — Sunday unless HR changes it) and the holidays are shaded; days before joining or
+after leaving are hatched. Pick the **month**, and narrow the rows by unit, department or name.
+**📅 Weekly offs & holidays** opens the weekly off of each unit and the holiday list (the same as
+Salary processing → Pay settings); the grid redraws when they change.
 
 **Marking a day**
 
 1. Click a day. A bar opens above the grid with **P** (present), **A** (absent), **CL**, **EL**,
    **CO** (comp off), **LOP** (loss of pay) and **✕** (clear), a **canteen** tick and an **OT hours**
-   box.
+   box. The canteen can be ticked on **any day** — also on leave, absent and off days, for people who
+   live in the company accommodation and eat there. OT counts only on a day present.
 2. The keyboard works too: **P**, **A**, **C** (canteen on / off), **Del** (clear) and the arrow keys
    to move.
 3. Changes show at once but are **not saved** until you click **💾 Save (N)**; **Discard** throws them
    away.
 
 **Row tools** — **✓ Mark unmarked working days present** fills every empty working day of the month
-(or one row) with P; **🍽 Canteen on every present day** ticks canteen on every P.
+(or one row) with P; **🍽 Canteen on every present day** ticks canteen on every P; **No canteen this
+month** clears every canteen tick of the row.
 
 **The totals** at the end of each row: **Paid** days, **P**, **Leave**, **LOP**, **Canteen**,
 **OT h** and **Unmarked**. Unmarked working days have a dashed outline and count as loss of pay until
@@ -181,9 +195,13 @@ they are marked.
 
 **Leave on the grid is real leave.** A CL / EL / CO / LOP put on the grid books a one-day leave on
 **Leave details** (and the balance drops); leave booked on Leave details shows on the grid by itself,
-so a day is never counted twice. A leave of more than one day can only be changed on Leave details.
-Sunday is the weekly off, so no leave is needed on it — a P on a Sunday or holiday counts as an
-extra day worked.
+so a day is never counted twice. A leave of more than one day can only be changed on Leave details
+(its canteen ticks can still be set on the grid). No leave is needed on a weekly off or holiday.
+
+**Working on a weekly off or holiday** — mark the day **P** and save. The bar then offers **Worked on
+the weekly off — ＋ Give comp off**: give the days and the remarks, and the comp off is added (the
+day shows a small **CO**, and the bar says **Comp off given ✓**). It is taken later — usually in the
+next week — as a **CO** day on the grid or on Leave details.
 
 Once a salary is paid, that employee's row for the month is **🔒 paid** and cannot be changed (undo
 the payment first).
@@ -199,7 +217,7 @@ Four buttons at the top: **Salary processing**, **APB**, **Advances** and **Pay 
 Pick the **month**. Every current employee's salary is worked out from the attendance grid and the
 employee form, the way the November 2026 payroll workbook does it:
 
-- **Paid days** = days present + Sundays / holidays + paid leave. Absent days, LOP and unmarked days
+- **Paid days** = days present + weekly offs / holidays + paid leave. Absent days, LOP and unmarked days
   are loss of pay.
 - **Earned** = the actual salary × paid days ÷ days in the month, part by part (basic, HRA, …).
 - **OT** = OT hours × the OT rate. **Arrears** (typed in) are added.
@@ -259,11 +277,14 @@ booked against the advance **when the salary is paid**.
 
 ### Pay settings
 
-- **Guest house and canteen — per unit**: for each work location, the **guest-house rent a month**,
-  the **meal cost** and the **employee pays** % — the per-meal employee and company parts show
-  beside them. Click **💾 Save** on the row.
-- **Holidays**: add a date and a name, or **✕** to remove one. Holidays are paid days off, like
-  Sundays.
+- **Weekly off, guest house and canteen — per unit**: for each work location, the **weekly off**
+  (click the days, up to 3; Sunday unless changed), the **guest-house rent a month**, the **meal
+  cost** and the **employee pays** % — the per-meal employee and company parts show beside them.
+  Click **💾 Save** on the row. A weekly off is a paid day off for everyone at that unit; leave booked
+  over it does not count it. Changing it changes the grid of months not yet paid; paid salaries stay
+  as they are.
+- **Holidays**: add a date and a name, or **✕** to remove one. Holidays are paid days off for
+  everyone, like the weekly off, and are not counted inside a leave.
 
 ---
 
@@ -333,7 +354,8 @@ HR books leave directly — employees do not apply.
 ### The leave list
 
 **Leave details — current employees** lists everyone who has not left, with **Leaves available**,
-**Total leaves**, **CL available**, **EL available** and **Loss of pay** taken this year (the leave
+**Total leaves**, **CL available**, **EL available**, **Comp offs** available (click the number for the
+comp offs with HR's remarks — printable) and **Loss of pay** taken this year (the leave
 year is the calendar year). An employee with no CL / EL split yet shows *not set*; the yellow bar
 under the list can give all of them a default (for example 12 CL and 15 EL a year) in one go — each
 can still be changed on Employee details.
@@ -343,8 +365,9 @@ can still be changed on Employee details.
 1. Select the **radio button** next to the employee. The **Book leave — &lt;name&gt;** card at the top
    shows their balances.
 2. Set **From** and **To**, pick **Casual leave**, **Earned leave**, **Comp off** or **Loss of pay**,
-   and an optional **Reason**. **Comp off available** shows once a comp off has been added.
-3. The card counts the **working days** (Sundays are not counted) and warns in red when the days are
+   and an optional **Reason**. **Comp off available** opens the comp offs with HR's remarks.
+3. The card counts the **working days** (the employee's weekly off and the holidays are not counted)
+   and warns in red when the days are
    more than the CL / EL left — book the rest as earned leave or loss of pay. Loss of pay has no cap.
 4. Click **💾 Save leave**. The balances in the list update at once.
 
@@ -353,12 +376,13 @@ The days on booked leave are left out of the employee's task score, and their ta
 
 ### Leave additions — casual leave, earned leave, comp off
 
-CLs and ELs on top of the yearly entitlement, and comp offs for a Sunday or holiday worked:
+CLs and ELs on top of the yearly entitlement, and comp offs for a weekly off or holiday worked (a comp
+off can also be given on Employee details or straight from the attendance grid):
 
 1. Choose the **Employee** — their CL, EL and comp off available show under the form.
 2. Pick **Casual leave**, **Earned leave** or **Comp off** and the **Days** (half days allowed).
-3. For CL / EL set **Added on** (they count for that calendar year); for a comp off set the **Day
-   worked (Sunday / holiday)** instead. Add an optional note and click **＋ Add**.
+3. For CL / EL set **Added on** (they count for that calendar year) and an optional note; for a comp
+   off set the **Day worked (weekly off / holiday)** and the **Remarks** (required). Click **＋ Add**.
 
 **Added so far** lists every addition with who added it; **✕** removes one. A comp off stays until
 it is taken.
@@ -412,7 +436,9 @@ Admin can edit them too).
 ### Mark an employee as left — the exit checklist
 
 1. In **Current or left**, find the employee (the dropdown narrows to current only / left only).
-2. Select the **Left** radio button. The **Mark as left — &lt;name&gt;** checklist opens.
+2. Select the **Left** radio button. The **Mark as left — &lt;name&gt;** checklist opens. If the employee
+   is still someone's **reporting manager** or **peer**, a pop-up first lists those people — they must
+   be handed over before the employee can be signed off.
 3. Set the **Last working day** (defaults to today). **Total experience** is worked out for you.
 4. Pick a **Reason** (for example *Served notice period*, *Absconding*, *Asked to leave*).
 5. **Equipment — returned?** — a **Yes / No** for every item on the employee's form.
@@ -420,7 +446,12 @@ Admin can edit them too).
 7. **Tasks** — every live task of the employee must go to someone: pick a current person of the
    **same department** for each (different tasks may go to different people), or **✕ Stop this
    task**. If nobody else is in the department, stop the tasks or move them from the Tasks tab first.
-8. Click **Confirm — mark as left**. It refuses while a reason or a task is still open.
+8. **Reporting manager for** — for each person who reports to the employee, choose who they report to
+   now (the same people offered as reporting manager on Employee details).
+9. **Peer for** (highlighted) — for each person the employee covers on leave, choose a new peer from
+   their department, or **No peer for now**.
+10. Click **Confirm — mark as left**. It refuses while a reason, a task, a reportee or a peer link is
+    still open. The new reporting managers and peers are saved on those employees.
 
 If the employee had their own task-page login (role *Employee*), it is switched off. A shared login
 that was only linked (for example a manager's) is left as it is.

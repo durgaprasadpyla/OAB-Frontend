@@ -416,7 +416,25 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
           tasks: (hr.tasks || []).filter((x) => x.employeeId === id && x.status !== 'CANCELLED'),
           reassignTo: (hr.employees || []).filter((e) => e.id !== id && e.departmentId === emp.departmentId && !GONE.includes(e.status)),
           allClear: [...(emp.assets || []).map((a) => a.returned), ...(emp.access || []).map((a) => a.disabled)].every(Boolean),
+          // Dec 25: who still reports to this person, and whose peer they are — each with who can take over
+          reportees: (hr.employees || []).filter((e) => e.reportingManagerId === id && !GONE.includes(e.status)).map((e) => ({
+            id: e.id, empCode: e.empCode, fullName: e.fullName, department: e.department, designation: e.designation,
+            options: (hr.employees || []).filter((o) => o.id !== id && o.id !== e.id && /manager|head|director/i.test(String(o.designation || '')) && !GONE.includes(o.status)),
+          })),
+          peerOf: (hr.employees || []).filter((e) => e.peerEmployeeId === id && !GONE.includes(e.status)).map((e) => ({
+            id: e.id, empCode: e.empCode, fullName: e.fullName, department: e.department, designation: e.designation,
+            options: (hr.employees || []).filter((o) => o.id !== id && o.id !== e.id && o.departmentId === e.departmentId && !GONE.includes(o.status)),
+          })),
         };
+      };
+      const compOffsOf = (id) => {
+        const emp = (hr.employees || []).find((e) => e.id === id) || {};
+        const given = (hr.leaveCredits || []).filter((c) => c.employeeId === id && c.code === 'CO');
+        const credited = given.reduce((t, c) => t + Number(c.days || 0), 0);
+        const taken = (hr.compOffTaken || []).filter((t) => t.employeeId === id);
+        const used = taken.reduce((t, c) => t + Number(c.days || 0), 0);
+        return { employee: { id, empCode: emp.empCode, fullName: emp.fullName, department: emp.department, designation: emp.designation, reportingManager: emp.reportingManager || null },
+          given, taken, credited, takenDays: used, available: credited - used };
       };
       const applyAnswers = (id, b) => {
         hr.employees = (hr.employees || []).map((e) => (e.id !== id ? e : {
@@ -483,6 +501,7 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         if (path === 'peer-options') return res(200, (hr.employees || []).filter((e) => String(e.departmentId) === String(query.departmentId) && String(e.id) !== String(query.excludeId) && !['Left', 'Resigned', 'Terminated', 'Inactive'].includes(e.status)));
         if (path === 'tasks') return res(200, (hr.tasks || []).filter((x) => x.status !== 'CANCELLED' && (!query.employeeId || String(x.employeeId) === String(query.employeeId))));
         if (/^employees\/\d+\/exit-check$/.test(path)) return res(200, hr.exitCheck || exitCheckOf(Number(path.split('/')[1])));
+        if (/^employees\/\d+\/comp-offs$/.test(path)) return res(200, compOffsOf(Number(path.split('/')[1])));
         if (/^employees\/\d+\/documents$/.test(path)) return res(200, hr.documents || []);
         // Mirror HrService.getEmployeeProfile: the list row + documents + leave data.
         if (/^employees\/\d+$/.test(path)) {
@@ -539,6 +558,8 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         if (body.left && (hr.tasks || []).some((x) => x.employeeId === id && x.status !== 'CANCELLED') && !(body.reassign || []).length) {
           return res(400, { message: 'Reassign or cancel every task first' });
         }
+        (body.reportees || []).forEach((r) => { hr.employees = hr.employees.map((e) => (e.id === r.employeeId ? { ...e, reportingManagerId: r.managerId } : e)); });
+        (body.peers || []).forEach((r) => { hr.employees = hr.employees.map((e) => (e.id === r.employeeId ? { ...e, peerEmployeeId: r.noPeer ? null : r.peerId } : e)); });
         applyAnswers(id, body);
         (body.reassign || []).forEach((r) => {
           hr.tasks = (hr.tasks || []).map((x) => (x.id !== r.taskId ? x : r.cancel ? { ...x, status: 'CANCELLED' } : { ...x, employeeId: r.toEmployeeId }));

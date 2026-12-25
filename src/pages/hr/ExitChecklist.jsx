@@ -121,6 +121,9 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
   const [assets, setAssets] = useState({});     // id → returned
   const [access, setAccess] = useState({});     // id → disabled
   const [plan, setPlan] = useState({});         // taskId → employeeId | 'cancel'
+  const [mgr, setMgr] = useState({});           // reportee id → new reporting manager id
+  const [peer, setPeer] = useState({});         // employee id → new peer id | 'none'
+  const [warn, setWarn] = useState(false);      // the "still the reporting manager / peer for…" pop-up
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [letter, setLetter] = useState(null);
@@ -133,7 +136,13 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
     const s = {}; (c.access || []).forEach((x) => { s[x.id] = gone || x.disabled ? !!x.disabled : undefined; });
     setAssets(a); setAccess(s);
   }
-  useEffect(() => { hrApi.exitCheck(emp.id).then(absorb, (e) => setError(err(e))); }, [emp.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    hrApi.exitCheck(emp.id).then((c) => {
+      absorb(c);
+      // Client feedback Dec 25: say at once who still reports to this person, and whose peer they are.
+      if (mode === 'leave' && !GONE.includes(c.employee && c.employee.status) && ((c.reportees || []).length || (c.peerOf || []).length)) setWarn(true);
+    }, (e) => setError(err(e)));
+  }, [emp.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <Shell title="Exit checklist" onClose={onClose}><div className="al al-r">{error}</div></Shell>;
   if (!check) return <Shell title="Exit checklist" onClose={onClose}><div className="pg-sub">Loading…</div></Shell>;
@@ -145,6 +154,11 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
   const answered = items.every((x) => assets[x.id] != null) && logins.every((x) => access[x.id] != null);
   const allYes = items.every((x) => assets[x.id] === true) && logins.every((x) => access[x.id] === true);
   const openTasks = tasks.filter((t) => !plan[t.id]);
+  const reportees = check.reportees || [];
+  const peerOf = check.peerOf || [];
+  const openReportees = reportees.filter((r) => !mgr[r.id]);
+  const openPeers = peerOf.filter((r) => !peer[r.id]);
+  const names = (list) => list.map((r) => r.fullName).join(', ');
   const e = { ...check.employee, exitDate: mode === 'leave' ? lwd : check.employee.exitDate };
 
   const answersBody = () => ({
@@ -155,11 +169,15 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
   async function confirmLeft() {
     if (!reason) { setMsg({ t: 'r', text: 'Say why the employee left.' }); return; }
     if (openTasks.length) { setMsg({ t: 'r', text: `Give every task to someone, or stop it — ${openTasks.length} still open.` }); return; }
+    if (openReportees.length) { setMsg({ t: 'r', text: `Choose the new reporting manager for ${names(openReportees)} first.` }); return; }
+    if (openPeers.length) { setMsg({ t: 'r', text: `Choose a new peer for ${names(openPeers)} first (or "No peer for now").` }); return; }
     setBusy(true);
     try {
       const r = await hrApi.setExit(emp.id, {
         left: true, lastWorkingDay: lwd, leftReason: reason, ...answersBody(),
         reassign: tasks.map((t) => (plan[t.id] === 'cancel' ? { taskId: t.id, cancel: true } : { taskId: t.id, toEmployeeId: Number(plan[t.id]) })),
+        reportees: reportees.map((r) => ({ employeeId: r.id, managerId: Number(mgr[r.id]) })),
+        peers: peerOf.map((r) => (peer[r.id] === 'none' ? { employeeId: r.id, noPeer: true } : { employeeId: r.id, peerId: Number(peer[r.id]) })),
       });
       absorb(r.clearance);
       onDone && onDone(r);
@@ -212,12 +230,41 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
         </div>
       )}
 
+      {!left && reportees.length > 0 && (
+        <Section title={`Reporting manager for — choose who ${reportees.length === 1 ? 'they report' : 'each reports'} to now`} empty="">
+          {reportees.map((r) => (
+            <Row key={r.id} done={!!mgr[r.id]} label={<><b>{r.fullName}</b> <span style={{ fontSize: 11, color: 'var(--i3)' }}>{r.empCode}{r.designation ? ' · ' + r.designation : ''}{r.department ? ' · ' + r.department : ''}</span></>}>
+              <select value={mgr[r.id] || ''} aria-label={`New reporting manager for ${r.fullName}`} onChange={(ev) => setMgr({ ...mgr, [r.id]: ev.target.value })} style={selStyle}>
+                <option value="">Reports to…</option>
+                {(r.options || []).map((p) => <option key={p.id} value={p.id}>{p.fullName}{p.designation ? ' — ' + p.designation : ''}</option>)}
+              </select>
+            </Row>
+          ))}
+          {reportees.some((r) => !(r.options || []).length) && <div className="al al-y" style={{ marginTop: 6 }}>No one else can be offered as reporting manager for some of them — add the new manager on Employee details first.</div>}
+        </Section>
+      )}
+
+      {!left && peerOf.length > 0 && (
+        <div style={{ border: '2px solid #f0c36d', background: '#fffaeb', borderRadius: 8, padding: '2px 10px 8px', marginTop: 10 }}>
+          <Section title={`Peer for — ${emp.fullName} covers ${peerOf.length === 1 ? 'this person' : 'these people'} on leave; choose a new peer`} empty="">
+            {peerOf.map((r) => (
+              <Row key={r.id} done={!!peer[r.id]} label={<><b>{r.fullName}</b> <span style={{ fontSize: 11, color: 'var(--i3)' }}>{r.empCode}{r.designation ? ' · ' + r.designation : ''}</span></>}>
+                <select value={peer[r.id] || ''} aria-label={`New peer for ${r.fullName}`} onChange={(ev) => setPeer({ ...peer, [r.id]: ev.target.value })} style={selStyle}>
+                  <option value="">New peer…</option>
+                  {(r.options || []).map((p) => <option key={p.id} value={p.id}>{p.fullName}{p.designation ? ' — ' + p.designation : ''}</option>)}
+                  <option value="none">No peer for now</option>
+                </select>
+              </Row>
+            ))}
+          </Section>
+        </div>
+      )}
+
       {!left && (
         <Section title={`Tasks — give each to someone in ${check.employee.department || 'the department'}`} empty="No live tasks.">
           {tasks.map((t) => (
             <Row key={t.id} done={!!plan[t.id]} label={<><b>{t.title}</b> <TypeTag label={t.typeLabel} /> <span style={{ fontSize: 11, color: 'var(--i3)' }}>{t.frequencyLabel}</span></>}>
-              <select value={plan[t.id] || ''} aria-label={`Give ${t.title} to`} onChange={(ev) => setPlan({ ...plan, [t.id]: ev.target.value })}
-                style={{ minWidth: 220, height: 30, border: '1px solid var(--bd)', borderRadius: 7, padding: '0 8px', background: 'var(--wh)', fontSize: 12 }}>
+              <select value={plan[t.id] || ''} aria-label={`Give ${t.title} to`} onChange={(ev) => setPlan({ ...plan, [t.id]: ev.target.value })} style={selStyle}>
                 <option value="">Give to…</option>
                 {to.map((p) => <option key={p.id} value={p.id}>{p.fullName}{p.designation ? ' — ' + p.designation : ''}</option>)}
                 <option value="cancel">✕ Stop this task</option>
@@ -245,9 +292,34 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
           : <button className="btn btn-r" onClick={confirmLeft} disabled={busy}>{busy ? 'Saving…' : 'Confirm — mark as left'}</button>}
       </div>
       {letter && <LetterView kind={letter} emp={e} onClose={() => setLetter(null)} />}
+      {warn && (
+        <div style={{ ...ovlStyle, zIndex: 9750 }} onClick={() => setWarn(false)}>
+          <div style={{ ...sheetStyle, maxWidth: 520 }} role="alertdialog" aria-modal="true" aria-label="Still a reporting manager or peer" onClick={(ev) => ev.stopPropagation()}>
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>⚠ Before {emp.fullName} leaves</div>
+            {reportees.length > 0 && (
+              <div style={{ marginBottom: 8, fontSize: 13 }}>
+                {emp.fullName} is still the <b>reporting manager</b> for:
+                <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>{reportees.map((r) => <li key={r.id}>{r.fullName}{r.designation ? ` — ${r.designation}` : ''}</li>)}</ul>
+              </div>
+            )}
+            {peerOf.length > 0 && (
+              <div style={{ marginBottom: 8, fontSize: 13 }}>
+                {emp.fullName} is the <b>peer</b> for:
+                <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>{peerOf.map((r) => <li key={r.id}>{r.fullName}{r.designation ? ` — ${r.designation}` : ''}</li>)}</ul>
+              </div>
+            )}
+            <div className="pg-sub" style={{ margin: '0 0 10px' }}>Choose who takes over for each of them in the checklist — {emp.fullName} can be marked as left only after that.</div>
+            <div className="fbar" style={{ justifyContent: 'flex-end', marginBottom: 0 }}>
+              <button className="btn btn-g" onClick={() => setWarn(false)} autoFocus>Choose now</button>
+            </div>
+          </div>
+        </div>
+      )}
     </Shell>
   );
 }
+
+const selStyle = { minWidth: 220, height: 30, border: '1px solid var(--bd)', borderRadius: 7, padding: '0 8px', background: 'var(--wh)', fontSize: 12 };
 
 function Shell({ title, onClose, children }) {
   return (

@@ -232,6 +232,7 @@ export const hrApi = {
   leaveCredits: (p) => api('/api/hr/leave-credits' + qs(p)),
   addLeaveCredit: (body) => api('/api/hr/leave-credits', { method: 'POST', body }),
   deleteLeaveCredit: (id) => api('/api/hr/leave-credits/' + encodeURIComponent(id), { method: 'DELETE' }),
+  compOffs: (employeeId) => api(`/api/hr/employees/${encodeURIComponent(employeeId)}/comp-offs`),
   attendance: (month) => api('/api/hr/attendance?month=' + encodeURIComponent(month)),
   saveAttendance: (month, changes) => api('/api/hr/attendance', { method: 'PUT', body: { month, changes } }),
   salaryRun: (month) => api('/api/hr/salary-run?month=' + encodeURIComponent(month)),

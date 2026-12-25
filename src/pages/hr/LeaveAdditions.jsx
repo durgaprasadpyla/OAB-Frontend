@@ -30,6 +30,7 @@ export default function LeaveAdditions() {
     const days = Number(d.days);
     if (!(days > 0)) { flash('r', 'Enter the number of days.'); return; }
     if (d.code === 'CO' && !d.workedOn) { flash('r', 'Give the day worked for the comp off.'); return; }
+    if (d.code === 'CO' && !d.note.trim()) { flash('r', 'Give the remarks for the comp off — what the day\'s work was.'); return; }
     setBusy(true);
     try {
       await hrApi.addLeaveCredit({ employeeId: emp.id, code: d.code, days, creditDate: d.creditDate || today(), workedOn: d.code === 'CO' ? d.workedOn : undefined, note: d.note || undefined });
@@ -70,7 +71,7 @@ export default function LeaveAdditions() {
         </div>
         <div className="fg"><label htmlFor="la-days">Days</label><input id="la-days" type="number" min="0.5" step="0.5" value={d.days} onChange={(e) => setD({ ...d, days: e.target.value })} placeholder={d.code === 'CO' ? '1' : 'e.g. 12'} /></div>
         {d.code === 'CO'
-          ? <div className="fg"><label htmlFor="la-worked">Day worked (Sunday / holiday)</label><input id="la-worked" type="date" value={d.workedOn} max={today()} onChange={(e) => setD({ ...d, workedOn: e.target.value })} /></div>
+          ? <div className="fg"><label htmlFor="la-worked">Day worked (weekly off / holiday)</label><input id="la-worked" type="date" value={d.workedOn} max={today()} onChange={(e) => setD({ ...d, workedOn: e.target.value })} /></div>
           : <div className="fg"><label htmlFor="la-on">Added on</label><input id="la-on" type="date" value={d.creditDate} onChange={(e) => setD({ ...d, creditDate: e.target.value })} /></div>}
       </div>
       <div className="fbar" style={{ marginBottom: 6 }}>
@@ -82,7 +83,7 @@ export default function LeaveAdditions() {
           </span>
         ) : <span style={{ fontSize: 12, color: 'var(--i3)' }}>CL and EL count for the calendar year of the date; a comp off stays until it is taken.</span>}
         <span style={{ flex: 1 }} />
-        <input placeholder="Note (optional)" value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} aria-label="Leave addition note" />
+        <input placeholder={d.code === 'CO' ? 'Remarks * (what the day\'s work was)' : 'Note (optional)'} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} aria-label="Leave addition note" style={d.code === 'CO' ? { minWidth: 260 } : undefined} />
         <button className="btn btn-g" onClick={add} disabled={busy}>{busy ? 'Adding…' : '＋ Add'}</button>
       </div>
 

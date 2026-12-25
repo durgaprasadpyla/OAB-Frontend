@@ -5,6 +5,8 @@ import { renderApp } from './harness.jsx';
 import HR from '../pages/HR.jsx';
 import { bankSheetRows, cellValue, lastMonth, monthShort, rowTotals, upcomingNudges } from '../pages/hr/pay.js';
 import { slipHtml } from '../pages/hr/SalarySlips.jsx';
+import { workingDays } from '../pages/hr/LeaveDetails.jsx';
+import { compOffSheetHtml } from '../pages/hr/CompOffs.jsx';
 
 // HR-SALARIES (Dec 2026): the attendance grid, the salary run with its bank letter, the
 // pay slips, the statutory dues, leave additions and pay settings. The money is the
@@ -95,18 +97,47 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('HR salaries — the pure pieces', () => {
-  it('counts a grid row as the server does: paid days, loss of pay, canteen and OT only when present', () => {
+  it('counts a grid row as the server does: paid days, loss of pay, OT only when present, canteen on any day', () => {
     const d = [
       { date: '2026-11-01', sunday: true }, { date: '2026-11-02' }, { date: '2026-11-03' }, { date: '2026-11-04' }, { date: '2026-11-05', holiday: 'Diwali' }, { date: '2026-11-06' },
     ];
     const row = { employeeId: 9, from: '2026-11-01', to: '2026-11-06', cells: {
-      '2026-11-02': { s: 'P', canteen: true, ot: 2 }, '2026-11-03': { s: 'A' }, '2026-11-04': { leave: 'CL', leaveFrom: '2026-11-04', leaveTo: '2026-11-04' },
+      '2026-11-02': { s: 'P', canteen: true, ot: 2 }, '2026-11-03': { s: 'A', canteen: true }, '2026-11-04': { leave: 'CL', leaveFrom: '2026-11-04', leaveTo: '2026-11-04', canteen: true },
     } };
     // an edit on the screen wins: the 6th marked present with no canteen
     const t = rowTotals(row, d, { '9|2026-11-06': { s: 'P', canteen: false, ot: 1.5 } });
-    expect(t).toMatchObject({ present: 2, weeklyOff: 2, paidLeave: 1, absent: 1, unmarked: 0, lop: 1, paidDays: 5, canteenDays: 1, otHours: 3.5 });
+    // the absent 3rd and the CL on the 4th ate in the canteen too (company accommodation)
+    expect(t).toMatchObject({ present: 2, weeklyOff: 2, paidLeave: 1, absent: 1, unmarked: 0, lop: 1, paidDays: 5, canteenDays: 3, otHours: 3.5 });
     expect(rowTotals(row, d).unmarked).toBe(1);   // the 6th, unmarked, is loss of pay until marked
     expect(cellValue({ leave: 'LOP', lop: true }, null)).toMatchObject({ s: 'LOP', leave: 'LOP', lop: true });
+
+    // a unit whose weekly off is Saturday: the Sunday 1st is a working day, the Saturday 7th is off
+    const sat = { employeeId: 9, from: '2026-11-01', to: '2026-11-07', weeklyOff: ['SAT'], cells: {} };
+    const d2 = [...d, { date: '2026-11-07' }].map((x) => ({ ...x, sunday: false }));
+    expect(rowTotals(sat, d2)).toMatchObject({ weeklyOff: 2, unmarked: 5 });   // the Saturday + the Diwali holiday off
+  });
+
+  it('counts leave days without the weekly off and the holidays', () => {
+    expect(workingDays('2026-11-02', '2026-11-08')).toBe(6);                                   // Mon–Sun, the Sunday not counted
+    expect(workingDays('2026-11-02', '2026-11-08', ['SAT', 'SUN'])).toBe(5);
+    expect(workingDays('2026-11-02', '2026-11-08', ['SUN'], ['2026-11-04'])).toBe(5);
+    expect(workingDays('2026-11-08', '2026-11-08')).toBe(0);
+  });
+
+  it('prints the comp offs with the employee, the reporting manager, the department, the designation and every remark', () => {
+    const html = compOffSheetHtml({
+      employee: { fullName: 'Asha <Rao>', empCode: 'E-001', department: 'Production', designation: 'Supervisor', reportingManager: 'Dev Manager' },
+      given: [{ id: 1, workedOn: '2026-11-08', days: 1, note: 'Sunday dispatch for Kova Agro', creditDate: '2026-11-09', createdBy: 'hradmin' }],
+      taken: [{ id: 2, fromDate: '2026-11-13', toDate: '2026-11-13', days: 1, reason: 'Family function' }],
+      credited: 1, takenDays: 1, available: 0,
+    });
+    expect(html).toContain('Asha &lt;Rao&gt;');
+    expect(html).toMatch(/Reporting manager<\/th><td>Dev Manager/);
+    expect(html).toMatch(/Department<\/th><td>Production/);
+    expect(html).toMatch(/Designation<\/th><td>Supervisor/);
+    expect(html).toContain('Sunday dispatch for Kova Agro');
+    expect(html).toContain('Family function');
+    expect(html).toContain('Comp offs given — 1 day');
   });
 
   it('lays out the bank letter as the client\'s Bank Sheet, leaving out anyone without an account', () => {
@@ -183,7 +214,50 @@ describe('HR salaries — Attendance grid', () => {
     await waitFor(() => expect(screen.getAllByText(/Dev Manager/).length).toBeGreaterThan(0));
     const dev = screen.getAllByText(/Dev Manager/)[0].closest('tr');
     await userEvent.click(within(dev).getByLabelText(`Dev Manager ${firstWorkday} EL`));
-    expect(screen.getByText(/EL booked .* change it on Leave details/)).toBeInTheDocument();
+    expect(screen.getByText(/EL booked .* change the leave on Leave details/)).toBeInTheDocument();
+  });
+
+  it('ticks the canteen on an absent day — people living in the company accommodation eat there too', async () => {
+    const { saved } = await openTab('Attendance');
+    await waitFor(() => expect(screen.getAllByText('Asha Rao').length).toBeGreaterThan(0));
+    const asha = screen.getAllByText('Asha Rao')[0].closest('tr');
+    await userEvent.click(within(asha).getByLabelText(`Asha Rao ${secondWorkday} not marked`));
+    await userEvent.click(screen.getByRole('button', { name: 'Absent' }));
+    expect(screen.getByLabelText('Canteen')).not.toBeDisabled();
+    expect(screen.getByLabelText('OT hours')).toBeDisabled();
+    await userEvent.click(screen.getByLabelText('Canteen'));
+    await userEvent.click(screen.getByRole('button', { name: /Save \(1\)/ }));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'attendance' && x.method === 'PUT')).toBe(true));
+    expect(saved.find((x) => x.hrPath === 'attendance').body.changes).toEqual([{ employeeId: 1, date: secondWorkday, status: 'A', canteen: true, otHours: null }]);
+  });
+
+  it('gives a comp off with remarks for a weekly off worked, and opens the weekly offs and holidays', async () => {
+    const sunday = days.find((d) => d.sunday).date;
+    const f = fixture();
+    f.attendance.employees[0].cells[sunday] = { s: 'P', canteen: false, ot: null };
+    const { saved } = (renderApp(<HR />, { role: 'hr', hr: f }));
+    await waitFor(() => expect(screen.getByText('Human Resources')).toBeInTheDocument());
+    await userEvent.click([...document.querySelectorAll('.step-bar .step-tab')].find((el) => /Attendance/.test(el.textContent)));
+    await waitFor(() => expect(screen.getAllByText('Asha Rao').length).toBeGreaterThan(0));
+    const asha = screen.getAllByText('Asha Rao')[0].closest('tr');
+    await userEvent.click(within(asha).getByLabelText(`Asha Rao ${sunday} P`));
+    expect(screen.getByRole('button', { name: 'Casual leave' })).toBeDisabled();   // no leave on the weekly off
+    await userEvent.click(screen.getByRole('button', { name: /Worked on the weekly off — ＋ Give comp off/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Give a comp off' });
+    expect(within(dlg).getByLabelText('Day worked *')).toHaveValue(sunday);
+    await userEvent.click(within(dlg).getByRole('button', { name: /Give comp off/ }));
+    expect(within(dlg).getByText(/Give the remarks/)).toBeInTheDocument();
+    fireEvent.change(within(dlg).getByLabelText('Remarks *'), { target: { value: 'Sunday dispatch' } });
+    await userEvent.click(within(dlg).getByRole('button', { name: /Give comp off/ }));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'leave-credits' && x.method === 'POST')).toBe(true));
+    expect(saved.find((x) => x.hrPath === 'leave-credits').body).toEqual({ employeeId: 1, code: 'CO', days: 1, workedOn: sunday, note: 'Sunday dispatch' });
+
+    await userEvent.click(screen.getByRole('button', { name: /Weekly offs & holidays/ }));
+    const set = screen.getByRole('dialog', { name: 'Weekly offs and holidays' });
+    await userEvent.click(within(set).getByRole('button', { name: 'Saturday off — Unit 1' }));
+    await userEvent.click(within(set).getAllByRole('button', { name: /Save/ })[0]);
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'pay-settings' && x.method === 'PUT')).toBe(true));
+    expect(saved.find((x) => x.hrPath === 'pay-settings').body).toMatchObject({ location: 'Unit 1', weeklyOff: ['SUN', 'SAT'] });
   });
 });
 
@@ -280,10 +354,30 @@ describe('HR salaries — slips, statutory, leave additions, settings', () => {
     fireEvent.change(within(card).getByLabelText('Days'), { target: { value: '1' } });
     await userEvent.click(within(card).getByRole('button', { name: /Add$/ }));
     expect(within(card).getByText('Give the day worked for the comp off.')).toBeInTheDocument();
-    fireEvent.change(within(card).getByLabelText('Day worked (Sunday / holiday)'), { target: { value: '2026-12-20' } });
+    fireEvent.change(within(card).getByLabelText('Day worked (weekly off / holiday)'), { target: { value: '2026-12-20' } });
+    await userEvent.click(within(card).getByRole('button', { name: /Add$/ }));
+    expect(within(card).getByText(/Give the remarks for the comp off/)).toBeInTheDocument();
+    fireEvent.change(within(card).getByLabelText('Leave addition note'), { target: { value: 'Sunday stock count' } });
     await userEvent.click(within(card).getByRole('button', { name: /Add$/ }));
     await waitFor(() => expect(saved.some((x) => x.hrPath === 'leave-credits' && x.method === 'POST')).toBe(true));
-    expect(saved.find((x) => x.hrPath === 'leave-credits').body).toMatchObject({ employeeId: 1, code: 'CO', days: 1, workedOn: '2026-12-20' });
+    expect(saved.find((x) => x.hrPath === 'leave-credits').body).toMatchObject({ employeeId: 1, code: 'CO', days: 1, workedOn: '2026-12-20', note: 'Sunday stock count' });
+  });
+
+  it('opens the comp offs with HR\'s remarks from the number on Leave details', async () => {
+    const f = fixture();
+    f.employees[1] = { ...f.employees[1], designation: 'QC Manager', reportingManager: 'Mona Head' };
+    f.leaveCredits = [{ id: 7, employeeId: 3, code: 'CO', days: 1, workedOn: '2026-11-08', note: 'Came in for the audit', creditDate: '2026-11-09', createdBy: 'hradmin' }];
+    renderApp(<HR />, { role: 'hr', hr: f });
+    await waitFor(() => expect(screen.getByText('Human Resources')).toBeInTheDocument());
+    await userEvent.click([...document.querySelectorAll('.step-bar .step-tab')].find((el) => /Leave details/.test(el.textContent)));
+    await userEvent.click(await screen.findByRole('button', { name: /Comp offs of Dev Manager: 1/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Comp offs' });
+    await waitFor(() => expect(within(dlg).getByText('Came in for the audit')).toBeInTheDocument());
+    expect(within(dlg).getByText('Mona Head')).toBeInTheDocument();
+    expect(within(dlg).getByText('QC Manager')).toBeInTheDocument();
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: { write: vi.fn(), close: vi.fn() }, print: vi.fn() });
+    await userEvent.click(within(dlg).getByRole('button', { name: /Print/ }));
+    expect(open).toHaveBeenCalled();
   });
 
   it('saves the guest-house rent and canteen split per unit', async () => {
@@ -296,7 +390,7 @@ describe('HR salaries — slips, statutory, leave additions, settings', () => {
     expect(within(row).getByText('₹36')).toBeInTheDocument();   // 40% of a ₹90 meal
     await userEvent.click(within(row).getByRole('button', { name: /Save/ }));
     await waitFor(() => expect(saved.some((x) => x.hrPath === 'pay-settings' && x.method === 'PUT')).toBe(true));
-    expect(saved.find((x) => x.hrPath === 'pay-settings').body).toEqual({ location: 'Unit 2', guestHouseRent: 800, mealCost: 90, employeeSharePct: 40 });
+    expect(saved.find((x) => x.hrPath === 'pay-settings').body).toEqual({ location: 'Unit 2', guestHouseRent: 800, mealCost: 90, employeeSharePct: 40, weeklyOff: ['SUN'] });
   });
 
   it('shows the employee scores on the HR Dashboard to the Super Admin only', async () => {

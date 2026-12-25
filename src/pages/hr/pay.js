@@ -67,33 +67,40 @@ export const LEAVE_MARKS = ['CL', 'EL', 'CO', 'LOP'];
 export function cellValue(serverCell, edit) {
   if (edit) return { s: edit.s || null, canteen: !!edit.canteen, ot: edit.ot ?? null, leave: LEAVE_MARKS.includes(edit.s) ? edit.s : null, edited: true };
   if (!serverCell) return { s: null, canteen: false, ot: null, leave: null };
-  if (serverCell.leave) return { s: serverCell.leave, canteen: false, ot: null, leave: serverCell.leave, lop: !!serverCell.lop,
+  if (serverCell.leave) return { s: serverCell.leave, canteen: !!serverCell.canteen, ot: null, leave: serverCell.leave, lop: !!serverCell.lop,
     leaveFrom: serverCell.leaveFrom, leaveTo: serverCell.leaveTo, leaveId: serverCell.leaveId };
   return { s: serverCell.s || null, canteen: !!serverCell.canteen, ot: serverCell.ot == null ? null : num(serverCell.ot), leave: null };
 }
 
+const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+/** "2026-11-08" → "SUN". */
+export const dowCode = (iso) => DOW[new Date(iso + 'T00:00:00').getDay()];
+/** Whether a day is the weekly off of this grid row (its unit's, set under Pay settings; Sunday by default). */
+export const isWeeklyOff = (row, iso) => ((row && row.weeklyOff) || ['SUN']).includes(dowCode(iso));
+
 /**
  * Day totals of one grid row — the server's rules (HrSalaryService.dayTotals):
- * paid days = present + Sundays / holidays not worked + paid leave; loss of pay = LOP
- * leave + absent + working days left unmarked. Canteen and OT count only on a day present.
+ * paid days = present + weekly offs / holidays not worked + paid leave; loss of pay = LOP
+ * leave + absent + working days left unmarked. OT counts only on a day present; the
+ * canteen on any day ticked (people living in the company accommodation eat there on
+ * leave and off days too).
  */
 export function rowTotals(row, days, edits = {}) {
   const t = { present: 0, offDaysWorked: 0, weeklyOff: 0, paidLeave: 0, lopLeave: 0, absent: 0, unmarked: 0, canteenDays: 0, otHours: 0, employedDays: 0 };
-  const offByDate = {};
-  days.forEach((d) => { offByDate[d.date] = d.sunday || !!d.holiday; });
+  const holiday = {};
+  days.forEach((d) => { holiday[d.date] = !!d.holiday; });
   for (const d of daysBetween(row.from, row.to)) {
     t.employedDays++;
     const v = cellValue((row.cells || {})[d], edits[`${row.employeeId}|${d}`]);
-    const off = !!offByDate[d];
-    const sunday = new Date(d + 'T00:00:00').getDay() === 0;
-    if (v.leave && !sunday) {
+    const off = isWeeklyOff(row, d) || !!holiday[d];
+    if (v.canteen) t.canteenDays++;
+    if (v.leave && !off) {
       if (v.leave === 'LOP' || v.lop) t.lopLeave++; else t.paidLeave++;
       continue;
     }
     if (v.s === 'P') {
       t.present++;
       if (off) t.offDaysWorked++;
-      if (v.canteen) t.canteenDays++;
       t.otHours += num(v.ot);
     } else if (off) t.weeklyOff++;
     else if (v.s === 'A') t.absent++;

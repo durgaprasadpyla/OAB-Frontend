@@ -3,13 +3,16 @@ import { hrApi } from '../../api.js';
 import { fmtDate, today, inr } from '../../lib/format.js';
 import { exportAOA } from '../../lib/xlsx.js';
 import { useHr, Problem, err, num } from './ui.jsx';
+import { CompOffCount } from './CompOffs.jsx';
 
 // HRMS (Dec 2026) — Leave details. HR books the leave; employees do not apply.
 //
 // The list shows every current employee with the leaves available, the total for the
 // year, CL available and EL available. Pick the radio button next to a name, give the
 // From and To dates and Casual / Earned leave (or Loss of pay), Save — the balances in
-// the list move at once. Sundays are not counted. The year is the calendar year.
+// the list move at once. The employee's weekly off (their unit's, under Pay settings) and
+// the holidays are not counted. The year is the calendar year. A comp-off number opens
+// the comp offs with HR's remarks (printable).
 
 const KINDS = [
   { v: 'CL', l: 'Casual leave' },
@@ -20,14 +23,22 @@ const KINDS = [
 ];
 const KIND_TAG = { CL: ['#e8effc', '#1a4fa0'], EL: ['#e6f4ea', '#1e7e34'], CO: ['#f1e8fc', '#6a3fb5'], LOP: ['#fdecea', '#c62828'] };
 
-/** Days between two ISO dates, both included, Sundays left out — as the server counts. */
-export function workingDays(from, to) {
+const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Days between two ISO dates, both included, the weekly off days (["SUN"] by default) and
+ * the holidays (ISO dates) left out — as the server counts.
+ */
+export function workingDays(from, to, weeklyOff = ['SUN'], holidays = []) {
   if (!from || !to) return 0;
   const a = new Date(from + 'T00:00:00');
   const b = new Date(to + 'T00:00:00');
   if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b < a) return 0;
+  const off = new Set(weeklyOff || ['SUN']);
+  const hol = new Set(holidays || []);
   let n = 0;
-  for (const d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0) n += 1;
+  for (const d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) if (!off.has(DOW[d.getDay()]) && !hol.has(isoOf(d))) n += 1;
   return n;
 }
 
@@ -42,6 +53,8 @@ function Balance({ v, low }) {
 export default function LeaveDetails() {
   const emps = useHr(() => hrApi.listEmployees({ current: 1 }), [], []);
   const booked = useHr(() => hrApi.listLeaveRequests({}), [], []);
+  const settings = useHr(() => hrApi.paySettings(), [], { locations: [], holidays: [] });
+  const holidays = ((settings.data && settings.data.holidays) || []).map((h) => h.date);
   const [sel, setSel] = useState('');
   const [draft, setDraft] = useState({ fromDate: today(), toDate: today(), kind: 'CL', reason: '' });
   const [msg, setMsg] = useState(null);
@@ -53,7 +66,9 @@ export default function LeaveDetails() {
   const list = (emps.data || []).filter((e) => !q.trim()
     || [e.fullName, e.empCode, e.department].some((v) => String(v || '').toLowerCase().includes(q.trim().toLowerCase())));
   const emp = (emps.data || []).find((e) => String(e.id) === sel);
-  const days = workingDays(draft.fromDate, draft.toDate);
+  const weeklyOff = (emp && emp.weeklyOff) || ['SUN'];
+  const days = workingDays(draft.fromDate, draft.toDate, weeklyOff, holidays);
+  const offText = weeklyOff.length ? `${weeklyOff.map((c) => c[0] + c.slice(1).toLowerCase()).join(' / ')} and holidays not counted` : 'holidays not counted';
   const unsplit = (emps.data || []).filter((e) => !e.leaveSplit);
 
   const available = emp ? (draft.kind === 'CL' ? emp.clAvailable : draft.kind === 'EL' ? emp.elAvailable : draft.kind === 'CO' ? (emp.coAvailable ?? 0) : null) : null;
@@ -67,7 +82,7 @@ export default function LeaveDetails() {
 
   async function save() {
     if (!emp) { flash('r', 'Pick the employee with the radio button.'); return; }
-    if (!days) { flash('r', draft.toDate < draft.fromDate ? 'To date cannot be before From date.' : 'Those dates fall only on a Sunday.'); return; }
+    if (!days) { flash('r', draft.toDate < draft.fromDate ? 'To date cannot be before From date.' : 'Those dates fall only on weekly offs or holidays — no leave is needed.'); return; }
     setBusy(true);
     try {
       await hrApi.bookLeave({ employeeId: emp.id, kind: draft.kind, fromDate: draft.fromDate, toDate: draft.toDate, reason: draft.reason || null });
@@ -118,7 +133,7 @@ export default function LeaveDetails() {
               <span>Leaves available <b>{fmtN(emp.leavesRemaining)}</b> of {fmtN(emp.leavesTotal)}</span>
               <span>CL available <Balance v={emp.clAvailable} low={2} /></span>
               <span>EL available <Balance v={emp.elAvailable} low={2} /></span>
-              {num(emp.coCredited) > 0 && <span>Comp off available <Balance v={emp.coAvailable} /></span>}
+              <span>Comp off available <CompOffCount employeeId={emp.id} value={emp.coAvailable ?? 0} /></span>
               {num(emp.lopTaken) > 0 && <span style={{ color: 'var(--red)' }}>Loss of pay this year <b>{fmtN(emp.lopTaken)}</b></span>}
             </div>
             {!emp.leaveSplit && (
@@ -139,8 +154,8 @@ export default function LeaveDetails() {
             <div className="fg"><label htmlFor="lv-reason">Reason (optional)</label><input id="lv-reason" value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} /></div>
             <div className="fbar" style={{ marginBottom: 0 }}>
               <span style={{ fontSize: 12, color: 'var(--i2)' }}>
-                {days ? <><b>{days}</b> working day{days === 1 ? '' : 's'} (Sundays not counted)</> : 'Check the dates'}
-                {short ? <strong style={{ color: 'var(--red)' }}> · only {fmtN(available || 0)} {draft.kind === 'CO' ? 'comp off' : draft.kind} left — {draft.kind === 'CO' ? 'add the comp off under Leave additions first, or ' : ''}book the rest as {draft.kind === 'CL' ? 'earned leave or ' : ''}loss of pay</strong> : null}
+                {days ? <><b>{days}</b> working day{days === 1 ? '' : 's'} ({offText})</> : 'Check the dates'}
+                {short ? <strong style={{ color: 'var(--red)' }}> · only {fmtN(available || 0)} {draft.kind === 'CO' ? 'comp off' : draft.kind} left — {draft.kind === 'CO' ? 'give the comp off on Employee details first, or ' : ''}book the rest as {draft.kind === 'CL' ? 'earned leave or ' : ''}loss of pay</strong> : null}
               </span>
               <span style={{ flex: 1 }} />
               <button className="btn btn-s" onClick={() => setSel('')}>Cancel</button>
@@ -164,11 +179,12 @@ export default function LeaveDetails() {
               <th style={{ width: 30 }}></th><th style={{ minWidth: 160 }}>Employee</th><th>Department</th>
               <th style={{ textAlign: 'right' }}>Leaves available</th><th style={{ textAlign: 'right' }}>Total leaves</th>
               <th style={{ textAlign: 'right' }}>CL available</th><th style={{ textAlign: 'right' }}>EL available</th>
+              <th style={{ textAlign: 'right' }} title="Comp offs available — click the number for HR's remarks">Comp offs</th>
               <th style={{ textAlign: 'right' }}>Loss of pay</th>
             </tr></thead>
             <tbody>
-              {emps.loading && !(emps.data || []).length ? <tr><td colSpan={8} style={{ textAlign: 'center', padding: 16 }}>Loading…</td></tr>
-                : list.length === 0 ? <tr><td colSpan={8} style={{ textAlign: 'center', padding: 16, color: 'var(--i3)' }}>No current employees</td></tr>
+              {emps.loading && !(emps.data || []).length ? <tr><td colSpan={9} style={{ textAlign: 'center', padding: 16 }}>Loading…</td></tr>
+                : list.length === 0 ? <tr><td colSpan={9} style={{ textAlign: 'center', padding: 16, color: 'var(--i3)' }}>No current employees</td></tr>
                   : list.map((e) => (
                     <tr key={e.id} className={sel === String(e.id) ? 'hi' : undefined}>
                       <td style={{ textAlign: 'center' }}><input type="radio" name="lv-emp" checked={sel === String(e.id)} aria-label={`Select ${e.fullName}`} onChange={() => pick(e)} /></td>
@@ -178,6 +194,7 @@ export default function LeaveDetails() {
                       <td style={{ textAlign: 'right', fontSize: 11 }}>{fmtN(e.leavesTotal)}</td>
                       <td style={{ textAlign: 'right' }}>{e.leaveSplit ? <Balance v={e.clAvailable} low={2} /> : <span style={{ color: 'var(--i3)', fontSize: 11 }}>not set</span>}</td>
                       <td style={{ textAlign: 'right' }}>{e.leaveSplit ? <Balance v={e.elAvailable} low={2} /> : <span style={{ color: 'var(--i3)', fontSize: 11 }}>not set</span>}</td>
+                      <td style={{ textAlign: 'right' }}>{num(e.coCredited) > 0 ? <CompOffCount employeeId={e.id} value={e.coAvailable} label={`Comp offs of ${e.fullName}: ${fmtN(e.coAvailable)} — see the remarks`} /> : <span style={{ color: 'var(--i3)', fontSize: 11 }}>—</span>}</td>
                       <td style={{ textAlign: 'right', fontSize: 11, color: num(e.lopTaken) > 0 ? 'var(--red)' : 'var(--i3)' }}>{num(e.lopTaken) > 0 ? fmtN(e.lopTaken) : '—'}</td>
                     </tr>
                   ))}

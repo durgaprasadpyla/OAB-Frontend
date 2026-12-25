@@ -308,6 +308,27 @@ describe('HR — Employee details', () => {
     await waitFor(() => expect(screen.getByText(/Login "dev" created/)).toBeInTheDocument());
   });
 
+  it('gives a comp off with remarks on Employee details, and the number opens them to print', async () => {
+    const { saved } = await openHR();
+    await tab('Employee details');
+    await userEvent.click(await screen.findByLabelText('Select Dev Manager'));
+    await screen.findByText('Edit — Dev Manager');
+    await userEvent.click(await screen.findByRole('button', { name: /Give a comp off/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Give a comp off' });
+    fireEvent.change(within(dlg).getByLabelText('Day worked *'), { target: { value: '2026-11-08' } });
+    fireEvent.change(within(dlg).getByLabelText('Remarks *'), { target: { value: 'Sunday QC audit for the export lot' } });
+    await userEvent.click(within(dlg).getByRole('button', { name: /Give comp off/ }));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'leave-credits' && x.method === 'POST')).toBe(true));
+    expect(saved.find((x) => x.hrPath === 'leave-credits').body).toEqual({ employeeId: 3, code: 'CO', days: 1, workedOn: '2026-11-08', note: 'Sunday QC audit for the export lot' });
+    await waitFor(() => expect(screen.getByText('Sunday QC audit for the export lot')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /Comp offs available 1 — see the remarks/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Comp offs' });
+    await waitFor(() => expect(within(sheet).getByText('QC Manager')).toBeInTheDocument());
+    expect(within(sheet).getByText('QC')).toBeInTheDocument();
+    expect(within(sheet).getByText('Sunday QC audit for the export lot')).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /Print/ })).toBeInTheDocument();
+  });
+
   it('uploads a document through the browse field and ticks the column', async () => {
     const { saved } = await openHR();
     await tab('Employee details');
@@ -400,7 +421,7 @@ describe('HR — Leave details', () => {
     await tab('Leave details');
     await screen.findByLabelText('Select Asha Rao');
     const head = [...screen.getByText('CL available').closest('tr').querySelectorAll('th')].map((th) => th.textContent);
-    expect(head).toEqual(['', 'Employee', 'Department', 'Leaves available', 'Total leaves', 'CL available', 'EL available', 'Loss of pay']);
+    expect(head).toEqual(['', 'Employee', 'Department', 'Leaves available', 'Total leaves', 'CL available', 'EL available', 'Comp offs', 'Loss of pay']);
     const cells = [...screen.getByLabelText('Select Asha Rao').closest('tr').querySelectorAll('td')].map((td) => td.textContent);
     expect(cells.slice(3, 7)).toEqual(['2', '12', '1', '1']);
     expect(screen.queryByLabelText('Select Bala K')).toBeNull();           // the left are not listed
@@ -534,6 +555,7 @@ describe('HR — Admin details', () => {
     expect(saved.find((x) => x.hrPath === 'employees/1/exit').body).toEqual({
       left: true, lastWorkingDay: '2026-09-30', leftReason: 'Served notice period',
       assets: [{ id: 51, returned: true }], access: [{ id: 61, disabled: true }], reassign: [{ taskId: 3001, cancel: true }],
+      reportees: [], peers: [],
     });
     await waitFor(() => expect(within(dlg).getByText(/marked as left on/)).toBeInTheDocument());
     // everything is Yes → the letters are there
@@ -543,6 +565,36 @@ describe('HR — Admin details', () => {
     expect(letter).toHaveTextContent(/This is to certify that Asha Rao \(Employee ID E-001\)/);
     expect(letter).toHaveTextContent('30 September 2026');
     expect(within(letter).getByLabelText('Signature space')).toBeInTheDocument();
+  });
+
+  it('warns that a leaver still manages people or covers them as peer, and hands each one over', async () => {
+    const fx = hrFixture();
+    fx.employees.push({ id: 5, empCode: 'E-005', fullName: 'Mona Head', departmentId: 11, department: 'QC', designation: 'Plant Head', joiningDate: '2019-01-01', status: 'Active', docs: {} });
+    fx.employees.push({ id: 6, empCode: 'E-006', fullName: 'Kiran QC', departmentId: 11, department: 'QC', designation: 'QC Analyst', peerEmployeeId: 3, joiningDate: '2024-01-01', status: 'Active', docs: {} });
+    const { saved } = await openHR({ hr: fx });
+    await tab('Admin details');
+    await userEvent.click(await screen.findByLabelText('Dev Manager left'));
+    const warn = await screen.findByRole('alertdialog', { name: 'Still a reporting manager or peer' });
+    expect(within(warn).getByText(/reporting manager/).closest('div')).toHaveTextContent('Asha Rao');
+    expect(within(warn).getByText('peer').closest('div')).toHaveTextContent('Kiran QC');
+    await userEvent.click(within(warn).getByRole('button', { name: 'Choose now' }));
+    const dlg = screen.getByRole('dialog', { name: /Mark as left — Dev Manager/ });
+    await userEvent.click(within(dlg).getByLabelText('Served notice period'));
+    await userEvent.click(within(dlg).getByText(/Confirm — mark as left/));
+    expect(within(dlg).getByText('Choose the new reporting manager for Asha Rao first.')).toBeInTheDocument();
+    const rm = within(dlg).getByLabelText('New reporting manager for Asha Rao');
+    expect([...rm.options].map((o) => o.textContent)).toEqual(['Reports to…', 'Mona Head — Plant Head']);
+    await userEvent.selectOptions(rm, '5');
+    await userEvent.click(within(dlg).getByText(/Confirm — mark as left/));
+    expect(within(dlg).getByText(/Choose a new peer for Kiran QC first/)).toBeInTheDocument();
+    const pr = within(dlg).getByLabelText('New peer for Kiran QC');
+    expect([...pr.options].map((o) => o.textContent)).toEqual(['New peer…', 'Mona Head — Plant Head', 'No peer for now']);
+    await userEvent.selectOptions(pr, 'none');
+    await userEvent.click(within(dlg).getByText(/Confirm — mark as left/));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'employees/3/exit')).toBe(true));
+    expect(saved.find((x) => x.hrPath === 'employees/3/exit').body).toMatchObject({
+      reportees: [{ employeeId: 1, managerId: 5 }], peers: [{ employeeId: 6, noPeer: true }],
+    });
   });
 
   it('hands a task to someone current in the same department', async () => {

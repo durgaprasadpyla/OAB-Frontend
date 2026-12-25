@@ -218,7 +218,7 @@ function SalaryRun() {
                         {paid && <span className="tag tgr" style={{ fontSize: 9, marginTop: 2, display: 'inline-block' }}>✓ Paid {fmtDate(l.paidOn)}</span>}
                         {warn.length > 0 && !paid && <div style={{ fontSize: 10, color: '#a3510a', maxWidth: 220, whiteSpace: 'normal' }}>⚠ {warn[0]}{warn.length > 1 ? ` (+${warn.length - 1})` : ''}</div>}
                       </td>
-                      <td style={{ textAlign: 'right' }} title={`Present ${d.present ?? 0} · Sundays/holidays ${d.weeklyOff ?? 0} · leave ${d.paidLeave ?? 0} · loss of pay ${d.lop ?? 0}`}>
+                      <td style={{ textAlign: 'right' }} title={`Present ${d.present ?? 0} · weekly offs/holidays ${d.weeklyOff ?? 0} · leave ${d.paidLeave ?? 0} · loss of pay ${d.lop ?? 0}`}>
                         <b>{d.paidDays ?? '-'}</b><span style={{ color: 'var(--i3)' }}>/{d.daysInMonth ?? '-'}</span>
                         {num(d.lop) > 0 && <div style={{ fontSize: 10, color: 'var(--red)' }}>{d.lop} LOP</div>}
                       </td>

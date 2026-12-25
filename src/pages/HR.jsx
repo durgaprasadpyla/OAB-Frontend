@@ -7,6 +7,7 @@ import { useHr, Problem, Field, Select, err, num, nn, ovlStyle, sheetStyle, expe
 export { experienceText };
 import { useAuth } from '../auth.jsx';
 import { EquipmentFields, AccessFields, TaskLogin, GoalEligibility, hrmsBody } from './hr/EmployeeHrms.jsx';
+import { CompOffSection } from './hr/CompOffs.jsx';
 import LeaveDetails from './hr/LeaveDetails.jsx';
 import HrTasks from './hr/HrTasks.jsx';
 import ExitChecklist, { ClearanceButton } from './hr/ExitChecklist.jsx';
@@ -540,6 +541,8 @@ function Employees() {
           <EquipmentFields assets={editing.assets} onChange={(assets) => setF({ assets })} />
           <AccessFields access={editing.access} onChange={(access) => setF({ access })} />
           <TaskLogin emp={editing} onChanged={(loginUsername) => { setF({ loginUsername }); emps.reload(); }} />
+          {/* Client feedback Dec 25: comp offs are added here with HR's remarks; the number opens them, printable */}
+          {editing.id && <CompOffSection emp={editing} onChanged={() => emps.reload()} />}
           {role === 'superadmin' && <GoalEligibility emp={editing} onChanged={(goalEligible) => { setF({ goalEligible }); emps.reload(); }} />}
 
           {/* "The next table shall be Salary Details" — HR-SALARIES: keyed in as the actual gross */}

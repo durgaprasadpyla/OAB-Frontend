@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { hrApi } from '../../api.js';
-import { err, num } from './ui.jsx';
-import { cellValue, daysBetween, lastMonth, LEAVE_MARKS, monthLabel, rowTotals } from './pay.js';
+import { err, num, ovlStyle, sheetStyle } from './ui.jsx';
+import { cellValue, daysBetween, isWeeklyOff, lastMonth, LEAVE_MARKS, monthLabel, rowTotals } from './pay.js';
+import PaySettings, { weeklyOffText } from './PaySettings.jsx';
+import { GiveCompOff } from './CompOffs.jsx';
 
 // "Attendance calendar grid per day: Present / Absent / Leave (CL / EL / C-Off / LOP),
 // canteen yes / no and OT hours (only when present); Sundays coloured; monthly totals;
 // editable at day level." (HR-SALARIES, Dec 2026)
+//
+// Client feedback (Dec 25): the canteen is ticked on any day — "people living in our
+// accommodation might be on leave but they'll come to the office to have food"; the weekly
+// off of each unit and the holiday list are set by HR; a weekly off is a data-entry day —
+// someone who works on it is marked P and given a comp off for another day.
 //
 // Leave is the leave booked on Leave details — shown here, never stored twice. Picking
 // CL / EL / CO / LOP on a working day books a one-day leave; a longer leave is changed on
@@ -44,6 +51,7 @@ const CSS = `
 .att .m.CL,.att .m.EL,.att .m.CO{background:#e3efff;color:#1a4fa0}.att .m.LOP{background:#ffeedd;color:#a3510a}
 .att .m.off{color:#9aa3b5;font-weight:500}
 .att td.c .dot{position:absolute;left:2px;bottom:2px;width:5px;height:5px;border-radius:50%;background:#b7770d}
+.att td.c .co{position:absolute;right:-4px;bottom:-5px;font-size:8px;font-weight:800;color:#1a4fa0;background:#e3efff;border-radius:4px;padding:0 2px;line-height:11px}
 .att td.c .ot{position:absolute;right:-5px;top:-6px;min-width:12px;height:12px;padding:0 2px;border-radius:6px;background:#efe7fb;color:#6a3fb5;font-size:8px;font-weight:800;line-height:12px;text-align:center}
 .att td.c.sel .m{outline:2px solid var(--g);outline-offset:1px}
 .att td.c.ed .m{box-shadow:inset 0 0 0 1.5px #b7770d}
@@ -77,6 +85,8 @@ export default function Attendance() {
   const [filter, setFilter] = useState({ q: '', unit: '', dept: '' });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [giving, setGiving] = useState(null);    // {employee, workedOn}
   const wrapRef = useRef(null);
   const flash = (t, text) => { setMsg({ t, text }); if (t === 'g') setTimeout(() => setMsg(null), 4000); };
 
@@ -113,7 +123,10 @@ export default function Attendance() {
   const rowById = useMemo(() => Object.fromEntries(((grid && grid.employees) || []).map((r) => [r.employeeId, r])), [grid]);
 
   const inWindow = (r, d) => d >= r.from && d <= r.to;
-  const isOff = (d) => { const x = dayByDate[d]; return !!(x && (x.sunday || x.holiday)); };
+  /** A paid day off for this row: its unit's weekly off (Pay settings) or a holiday. */
+  const isOff = (r, d) => isWeeklyOff(r, d) || !!(dayByDate[d] && dayByDate[d].holiday);
+  /** The header shades a day when it is the weekly off of every row shown. */
+  const offForAll = (d) => (rows.length ? rows.every((r) => isWeeklyOff(r, d.date)) : d.sunday);
 
   function current(empId, date) {
     const r = rowById[empId];
@@ -125,14 +138,15 @@ export default function Attendance() {
     const r = rowById[empId];
     if (!r || r.locked || !inWindow(r, date)) return;
     const cur = current(empId, date);
-    if (cur.leave && !edits[keyOf(empId, date)] && cur.leaveFrom && cur.leaveFrom !== cur.leaveTo && patch.s !== undefined && patch.s !== cur.leave) {
-      flash('y', `${r.fullName} has ${cur.leave} booked ${fmtShort(cur.leaveFrom)} – ${fmtShort(cur.leaveTo)} on Leave details — change it there.`);
+    const srv = cellValue((r.cells || {})[date], null);
+    if (srv.leave && srv.leaveFrom && srv.leaveFrom !== srv.leaveTo && patch.s !== undefined && patch.s !== srv.leave) {
+      flash('y', `${r.fullName} has ${srv.leave} booked ${fmtShort(srv.leaveFrom)} – ${fmtShort(srv.leaveTo)} on Leave details — change it there.`);
       return;
     }
     const next = { s: cur.s, canteen: cur.canteen, ot: cur.ot, ...patch };
-    if (next.s !== 'P') { next.canteen = false; next.ot = null; }
-    if (LEAVE_MARKS.includes(next.s) && new Date(date + 'T00:00:00').getDay() === 0) {
-      flash('y', 'Sunday is the weekly off — no leave is needed.');
+    if (next.s !== 'P') next.ot = null;   // OT only on a day present; the canteen on any day
+    if (LEAVE_MARKS.includes(next.s) && next.s !== cur.leave && isOff(r, date)) {
+      flash('y', `${fmtDay(date)} is ${isWeeklyOff(r, date) ? 'the weekly off' : 'a holiday'} for ${r.fullName} — no leave is needed.`);
       return;
     }
     const server = cellValue((r.cells || {})[date], null);
@@ -150,10 +164,10 @@ export default function Attendance() {
     for (const r of rows) {
       if (r.locked || (onlyEmp && r.employeeId !== onlyEmp)) continue;
       for (const d of daysBetween(r.from, r.to)) {
-        if (isOff(d)) continue;
+        if (isOff(r, d)) continue;
         const v = current(r.employeeId, d);
         if (v.s || v.leave) continue;
-        add[keyOf(r.employeeId, d)] = { s: 'P', canteen: false, ot: null };
+        add[keyOf(r.employeeId, d)] = { s: 'P', canteen: !!v.canteen, ot: null };
         n++;
       }
     }
@@ -168,8 +182,9 @@ export default function Attendance() {
     const add = {};
     for (const d of daysBetween(r.from, r.to)) {
       const v = current(empId, d);
-      if (v.s !== 'P' || !!v.canteen === on) continue;
-      add[keyOf(empId, d)] = { s: 'P', canteen: on, ot: v.ot };
+      if (!!v.canteen === on) continue;
+      if (on && v.s !== 'P') continue;          // ticking: the days present; clearing: every day ticked
+      add[keyOf(empId, d)] = { s: v.s, canteen: on, ot: v.ot };
     }
     setEdits((e) => ({ ...e, ...add }));
   }
@@ -211,14 +226,25 @@ export default function Attendance() {
       e.preventDefault();
     } else if (k === 'p' || k === 'P') setCell(sel.empId, sel.date, { s: 'P' });
     else if (k === 'a' || k === 'A') setCell(sel.empId, sel.date, { s: 'A' });
-    else if (k === 'c' || k === 'C') { const v = current(sel.empId, sel.date); if (v.s === 'P') setCell(sel.empId, sel.date, { canteen: !v.canteen }); }
+    else if (k === 'c' || k === 'C') { const v = current(sel.empId, sel.date); setCell(sel.empId, sel.date, { canteen: !v.canteen }); }
     else if (k === 'Delete' || k === 'Backspace') setCell(sel.empId, sel.date, { s: null });
   }
 
   const selRow = sel ? rowById[sel.empId] : null;
   const selVal = sel ? current(sel.empId, sel.date) : null;
-  const multiLeave = selVal && selVal.leave && !edits[keyOf(sel.empId, sel.date)] && selVal.leaveFrom && selVal.leaveFrom !== selVal.leaveTo;
+  const selSrv = sel && selRow ? cellValue((selRow.cells || {})[sel.date], null) : null;
+  const multiLeave = selSrv && selSrv.leave && selSrv.leaveFrom && selSrv.leaveFrom !== selSrv.leaveTo;
   const actRow = rowSel ? rowById[rowSel] : null;
+  const selOff = sel && selRow ? isOff(selRow, sel.date) : false;
+  const selCompOff = sel && selRow ? (selRow.compOffDays || []).includes(sel.date) : false;
+  const savedP = sel && selRow ? cellValue((selRow.cells || {})[sel.date], null).s === 'P' : false;
+  const canteenBox = sel && selRow && selVal && (
+    <label className="cb" style={{ fontSize: 12, marginLeft: 6 }} title="Ticked on any day the person ate — also on leave or off days (company accommodation)">
+      <input type="checkbox" checked={!!selVal.canteen} onChange={(e) => setCell(sel.empId, sel.date, { canteen: e.target.checked })} />
+      <span>Canteen</span>
+    </label>
+  );
+  const units2 = [...new Set(rows.map((r) => weeklyOffText(r.weeklyOff || ['SUN'])))];
   const allTotals = rows.reduce((t, r) => {
     const x = rowTotals(r, days, edits);
     t.unmarked += x.unmarked; t.paid += x.paidDays; return t;
@@ -238,6 +264,7 @@ export default function Attendance() {
         </select>
         <input placeholder="Search name / code…" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} aria-label="Search employees" style={{ width: 160 }} />
         <span style={{ flex: 1 }} />
+        <button className="btn btn-s" onClick={() => setSettingsOpen(true)} title="The weekly off of each unit and the holiday list">📅 Weekly offs &amp; holidays</button>
         <button className="btn btn-s" onClick={() => markUnmarkedPresent(null)} disabled={!rows.length}>✓ Mark unmarked working days present</button>
         {dirty > 0 && <button className="btn btn-s" onClick={() => { setEdits({}); setSel(null); }}>Discard</button>}
         <button className="btn btn-g" onClick={save} disabled={!dirty || busy}>{busy ? 'Saving…' : `💾 Save${dirty ? ` (${dirty})` : ''}`}</button>
@@ -250,7 +277,10 @@ export default function Attendance() {
           <>
             <span className="who">{selRow.fullName} · {fmtDay(sel.date)}</span>
             {multiLeave ? (
-              <span style={{ color: 'var(--i2)' }}>{selVal.leave} booked {fmtShort(selVal.leaveFrom)} – {fmtShort(selVal.leaveTo)} — change it on Leave details.</span>
+              <>
+                <span style={{ color: 'var(--i2)' }}>{selSrv.leave} booked {fmtShort(selSrv.leaveFrom)} – {fmtShort(selSrv.leaveTo)} — change the leave on Leave details.</span>
+                {selRow.locked ? <span style={{ color: 'var(--i2)' }}>🔒 paid</span> : canteenBox}
+              </>
             ) : selRow.locked ? (
               <span style={{ color: 'var(--i2)' }}>🔒 Salary for {monthLabel(month)} is paid — undo the payment under Salary processing to change the attendance.</span>
             ) : (
@@ -258,15 +288,12 @@ export default function Attendance() {
                 <div className="att-seg" role="group" aria-label="Attendance mark">
                   {MARKS.map((m) => (
                     <button key={m.k} className={selVal.s === m.k ? 'on' : ''} title={m.label} aria-label={m.label} aria-pressed={selVal.s === m.k}
-                      disabled={LEAVE_MARKS.includes(m.k) && new Date(sel.date + 'T00:00:00').getDay() === 0}
+                      disabled={LEAVE_MARKS.includes(m.k) && selOff}
                       onClick={() => setCell(sel.empId, sel.date, { s: m.k })}>{m.k}</button>
                   ))}
                   <button title="Clear" aria-label="Clear" onClick={() => setCell(sel.empId, sel.date, { s: null })}>✕</button>
                 </div>
-                <label className="cb" style={{ fontSize: 12, marginLeft: 6, opacity: selVal.s === 'P' ? 1 : 0.4 }}>
-                  <input type="checkbox" checked={!!selVal.canteen} disabled={selVal.s !== 'P'} onChange={(e) => setCell(sel.empId, sel.date, { canteen: e.target.checked })} />
-                  <span>Canteen</span>
-                </label>
+                {canteenBox}
                 <label style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, opacity: selVal.s === 'P' ? 1 : 0.4 }}>
                   OT
                   <input type="number" min="0" max="16" step="0.5" className="nospin" aria-label="OT hours" disabled={selVal.s !== 'P'}
@@ -274,7 +301,16 @@ export default function Attendance() {
                     onChange={(e) => setCell(sel.empId, sel.date, { ot: e.target.value === '' ? null : Number(e.target.value) })} />
                   h
                 </label>
-                <span style={{ fontSize: 11, color: 'var(--i3)', marginLeft: 6 }}>Keys: P · A · C canteen · Del clear · arrows move</span>
+                {selOff && selVal.s === 'P' ? (
+                  selCompOff
+                    ? <span className="tag" style={{ background: '#e3efff', color: '#1a4fa0', fontSize: 11, marginLeft: 6 }}>Comp off given ✓</span>
+                    : <button className="btn btn-s" style={{ marginLeft: 6 }} disabled={!savedP} title={savedP ? '' : 'Save the P first'}
+                        onClick={() => setGiving({ employee: { id: selRow.employeeId, fullName: selRow.fullName }, workedOn: sel.date })}>
+                        Worked on {isWeeklyOff(selRow, sel.date) ? 'the weekly off' : 'a holiday'} — ＋ Give comp off
+                      </button>
+                ) : (
+                  <span style={{ fontSize: 11, color: 'var(--i3)', marginLeft: 6 }}>Keys: P · A · C canteen · Del clear · arrows move</span>
+                )}
               </>
             )}
           </>
@@ -283,7 +319,7 @@ export default function Attendance() {
             <span className="who">{actRow.fullName}</span>
             <button className="btn btn-s" disabled={actRow.locked} onClick={() => markUnmarkedPresent(actRow.employeeId)}>✓ Unmarked working days present</button>
             <button className="btn btn-s" disabled={actRow.locked} onClick={() => canteenOnPresentDays(actRow.employeeId, true)}>🍽 Canteen on every present day</button>
-            <button className="btn btn-s" disabled={actRow.locked} onClick={() => canteenOnPresentDays(actRow.employeeId, false)}>No canteen</button>
+            <button className="btn btn-s" disabled={actRow.locked} onClick={() => canteenOnPresentDays(actRow.employeeId, false)}>No canteen this month</button>
             {actRow.locked && <span style={{ fontSize: 12, color: 'var(--i2)' }}>🔒 paid</span>}
           </>
         ) : (
@@ -292,11 +328,12 @@ export default function Attendance() {
             <span><span className="m" style={{ background: '#fdecea', color: '#b2342a' }}>A</span>Absent</span>
             <span><span className="m" style={{ background: '#e3efff', color: '#1a4fa0' }}>CL</span>CL / EL / comp off</span>
             <span><span className="m" style={{ background: '#ffeedd', color: '#a3510a' }}>LOP</span>Loss of pay</span>
-            <span><span className="m" style={{ background: '#eef1f6' }} />Sunday</span>
+            <span><span className="m" style={{ background: '#eef1f6' }} />Weekly off{units2.length === 1 ? ` (${units2[0]})` : ''}</span>
             <span><span className="m" style={{ background: '#fff4d6' }} />Holiday</span>
             <span><span className="m" style={{ border: '1px dashed #cfd5df' }} />Not marked</span>
             <span><span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#b7770d', marginRight: 4 }} />Canteen</span>
             <span><b style={{ background: '#efe7fb', color: '#6a3fb5', fontSize: 9, borderRadius: 6, padding: '0 4px', marginRight: 4 }}>2</b>OT hours</span>
+            <span><b style={{ background: '#e3efff', color: '#1a4fa0', fontSize: 8, borderRadius: 4, padding: '0 3px', marginRight: 4 }}>CO</b>Comp off given for the day</span>
           </div>
         )}
       </div>
@@ -308,11 +345,11 @@ export default function Attendance() {
               <tr>
                 <th className="nm">Employee <span style={{ fontWeight: 400, color: 'var(--i3)' }}>({rows.length})</span></th>
                 {days.map((d) => (
-                  <th key={d.date} className={'dh' + (d.holiday ? ' hol' : d.sunday ? ' sun' : '')} title={d.holiday || (d.sunday ? 'Sunday' : '')}>
+                  <th key={d.date} className={'dh' + (d.holiday ? ' hol' : offForAll(d) ? ' sun' : '')} title={d.holiday || (offForAll(d) ? 'Weekly off' : '')}>
                     {d.day}<span className="dw">{d.dow.slice(0, 2)}</span>
                   </th>
                 ))}
-                <th className="tot" title="Paid days = present + Sundays / holidays + paid leave">Paid</th>
+                <th className="tot" title="Paid days = present + weekly offs / holidays + paid leave">Paid</th>
                 <th className="tot">P</th>
                 <th className="tot" title="CL / EL / comp off">Leave</th>
                 <th className="tot" title="Loss of pay = LOP leave + absent + unmarked">LOP</th>
@@ -337,17 +374,21 @@ export default function Attendance() {
                       const k = keyOf(r.employeeId, d.date);
                       const v = current(r.employeeId, d.date);
                       const isSel = sel && sel.empId === r.employeeId && sel.date === d.date;
-                      const cls = 'c' + (d.holiday ? ' hol' : d.sunday ? ' sun' : '') + (isSel ? ' sel' : '') + (edits[k] ? ' ed' : '');
+                      const weekly = isWeeklyOff(r, d.date);
+                      const off = weekly || !!d.holiday;
+                      const co = off && (r.compOffDays || []).includes(d.date);
+                      const cls = 'c' + (d.holiday ? ' hol' : weekly ? ' sun' : '') + (isSel ? ' sel' : '') + (edits[k] ? ' ed' : '');
                       const mark = v.leave ? (v.lop ? 'LOP' : v.leave) : v.s;
                       return (
                         <td key={d.date} className={cls}
                           onClick={() => pickCell(r.employeeId, d.date)}
-                          title={`${r.fullName} · ${fmtDay(d.date)}${d.holiday ? ' · ' + d.holiday : ''}`}
-                          aria-label={`${r.fullName} ${d.date} ${mark || (d.sunday || d.holiday ? 'off' : 'not marked')}`}>
-                          <span className={'m ' + (mark || ((d.sunday || d.holiday) ? 'off' : 'um'))}>
-                            {mark || ((d.sunday || d.holiday) ? '·' : '')}
+                          title={`${r.fullName} · ${fmtDay(d.date)}${d.holiday ? ' · ' + d.holiday : weekly ? ' · weekly off' : ''}${co ? ' · comp off given' : ''}${v.canteen ? ' · canteen' : ''}`}
+                          aria-label={`${r.fullName} ${d.date} ${mark || (off ? 'off' : 'not marked')}${v.canteen ? ' canteen' : ''}`}>
+                          <span className={'m ' + (mark || (off ? 'off' : 'um'))}>
+                            {mark || (off ? '·' : '')}
                             {v.canteen ? <span className="dot" /> : null}
                             {num(v.ot) > 0 ? <span className="ot">{num(v.ot)}</span> : null}
+                            {co ? <span className="co">CO</span> : null}
                           </span>
                         </td>
                       );
@@ -370,8 +411,23 @@ export default function Attendance() {
         {allTotals.unmarked > 0
           ? <span style={{ color: '#a3510a', fontWeight: 600 }}>{allTotals.unmarked} working day{allTotals.unmarked === 1 ? '' : 's'} not marked yet — they count as loss of pay until marked. </span>
           : null}
-        Click a day to mark it, or a name for row actions. Paid days = days present + Sundays and holidays + paid leave. Leave picked here is booked on Leave details too (one day at a time); canteen and OT count only on a day present.
+        Click a day to mark it, or a name for row actions. Paid days = days present + weekly offs and holidays + paid leave. Leave picked here is booked on Leave details too (one day at a time).
+        The canteen counts on any day ticked — also on leave, absent and off days. OT counts only on a day present. Someone who works on a weekly off or holiday is marked P and can be given a comp off.
       </div>
+      {settingsOpen && (
+        <div style={ovlStyle} onClick={() => setSettingsOpen(false)}>
+          <div style={{ ...sheetStyle, maxWidth: 1000 }} role="dialog" aria-modal="true" aria-label="Weekly offs and holidays" onClick={(e) => e.stopPropagation()}>
+            <div className="fbar" style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>Weekly offs &amp; holidays</div>
+              <span style={{ flex: 1 }} />
+              <button className="btn btn-s" onClick={() => setSettingsOpen(false)}>Close</button>
+            </div>
+            <PaySettings onChanged={() => load(month)} />
+          </div>
+        </div>
+      )}
+      {giving && <GiveCompOff employee={giving.employee} workedOn={giving.workedOn} onClose={() => setGiving(null)}
+        onDone={() => { setGiving(null); flash('g', `✅ Comp off given to ${giving.employee.fullName} for ${fmtDay(giving.workedOn)}.`); load(month); }} />}
     </div>
   );
 }
