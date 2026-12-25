@@ -3,6 +3,7 @@ import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp } from './harness.jsx';
 import MyTasks from '../pages/MyTasks.jsx';
+import Shell from '../components/Shell.jsx';
 import Coordinator from '../pages/Coordinator.jsx';
 import EmployeesScores from '../components/EmployeesScores.jsx';
 import { bandOf } from '../components/TaskScore.jsx';
@@ -298,5 +299,23 @@ describe('HRMS — Super Admin Employees tab', () => {
     await userEvent.click(within(dlg).getByText(/Save/));
     await waitFor(() => expect(saved.some((x) => x.hrPath === 'tasks/3001' && x.method === 'PUT')).toBe(true));
     expect(saved.find((x) => x.hrPath === 'tasks/3001').body).toMatchObject({ dueTime: '09:30', frequency: 'DAILY', startDate: '2026-12-01' });
+  });
+});
+
+// Client feedback 25.12: a Sales / Marketing employee's login is a sales user. Once HR
+// links it, the Sales login's own top bar offers their task page beside Sales Rep.
+describe('HRMS — a sales employee\'s tasks from the Sales login', () => {
+  const openShell = (tasks) => renderApp(<Shell />, { role: 'sales', repId: 'R1', user: 'divya', tasks, route: '/rep' });
+
+  it('shows ✅ My tasks in the Sales login\'s bar once HR linked it', async () => {
+    openShell({ me: { ...ME, employee: { ...ME.employee, fullName: 'Divya Sharma', department: 'Sales & Marketing' } } });
+    expect(await screen.findByRole('button', { name: '✅ My tasks' })).toBeInTheDocument();
+  });
+
+  it('shows no task link for a sales login HR has not linked', async () => {
+    openShell({ me: { linked: false } });
+    await screen.findByRole('button', { name: /Sign Out/i });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole('button', { name: '✅ My tasks' })).toBeNull();
   });
 });

@@ -292,6 +292,31 @@ describe('HR — Employee details', () => {
     });
   });
 
+  it('lets the Super Admin tick "Eligible for a 12 week goal" on a new employee — also while viewing as HR', async () => {
+    try { sessionStorage.setItem('blm_view_as', 'hr'); } catch { /* */ }
+    const { saved } = await openHR({ role: 'superadmin', user: 'superadmin' });
+    await tab('Employee details');
+    await userEvent.click(screen.getByText(/Add new employee/));
+    await userEvent.type(screen.getByLabelText('First Name'), 'Chan');
+    await userEvent.click(screen.getByLabelText('Eligible for a 12 week goal'));
+    await userEvent.click(screen.getByText(/Save Employee/));
+    expect(await screen.findAllByText('Pick the start date of the 12-week year.')).not.toHaveLength(0);
+    expect(saved.some((x) => x.hrPath === 'employees' && x.method === 'POST')).toBe(false);
+    fireEvent.change(screen.getByLabelText('12 week goal start date'), { target: { value: '2027-01-04' } });
+    await userEvent.click(screen.getByText(/Save Employee/));
+    await waitFor(() => expect(screen.getByText(/Employee added as .*The 12 week goal tab is on for them/)).toBeInTheDocument());
+    const goal = saved.find((x) => /^admin\/employees\/\d+\/goal$/.test(x.tasksPath || ''));
+    expect(goal.body).toEqual({ eligible: true, startDate: '2027-01-04', restart: false });
+    try { sessionStorage.clear(); } catch { /* */ }
+  });
+
+  it('keeps the 12-week tick away from the HR login (the Super Admin sets it)', async () => {
+    await openHR();
+    await tab('Employee details');
+    await userEvent.click(screen.getByText(/Add new employee/));
+    expect(screen.queryByLabelText('Eligible for a 12 week goal')).toBeNull();
+  });
+
   it('creates the employee\'s own task-page login from the form', async () => {
     const { saved } = await openHR();
     await tab('Employee details');
@@ -555,7 +580,7 @@ describe('HR — Admin details', () => {
     expect(saved.find((x) => x.hrPath === 'employees/1/exit').body).toEqual({
       left: true, lastWorkingDay: '2026-09-30', leftReason: 'Served notice period',
       assets: [{ id: 51, returned: true }], access: [{ id: 61, disabled: true }], reassign: [{ taskId: 3001, cancel: true }],
-      reportees: [], peers: [],
+      reportees: [], peers: [], salesLeads: [],
     });
     await waitFor(() => expect(within(dlg).getByText(/marked as left on/)).toBeInTheDocument());
     // everything is Yes → the letters are there
@@ -574,7 +599,7 @@ describe('HR — Admin details', () => {
     const { saved } = await openHR({ hr: fx });
     await tab('Admin details');
     await userEvent.click(await screen.findByLabelText('Dev Manager left'));
-    const warn = await screen.findByRole('alertdialog', { name: 'Still a reporting manager or peer' });
+    const warn = await screen.findByRole('alertdialog', { name: 'Still a reporting manager, peer or lead owner' });
     expect(within(warn).getByText(/reporting manager/).closest('div')).toHaveTextContent('Asha Rao');
     expect(within(warn).getByText('peer').closest('div')).toHaveTextContent('Kiran QC');
     await userEvent.click(within(warn).getByRole('button', { name: 'Choose now' }));
@@ -595,6 +620,58 @@ describe('HR — Admin details', () => {
     expect(saved.find((x) => x.hrPath === 'employees/3/exit').body).toMatchObject({
       reportees: [{ employeeId: 1, managerId: 5 }], peers: [{ employeeId: 6, noPeer: true }],
     });
+  });
+
+  it('a sales employee leaves only after every lead (and its follow-ups) goes to another sales person', async () => {
+    const fx = hrFixture();
+    fx.employees.push({ id: 7, empCode: 'E-007', fullName: 'Vamshi Sales', departmentId: 12, department: 'Sales & Marketing', designation: 'Sales Executive', joiningDate: '2023-01-01', status: 'Active', loginUsername: 'vamshi', salesRepId: 'rep_v', docs: {} });
+    fx.salesBook = { 7: {
+      repId: 'rep_v', repName: 'Vamshi Sales', username: 'vamshi', status: 'Active',
+      lines: [
+        { key: 'L1|~|Pouches', leadId: 'L1', customer: 'Alpha Foods', category: 'Pouches', stage: 'Hot', nextFollowUp: '2026-12-28', overdue: false, openFollowUps: 2 },
+        { key: 'L2|~|Labels', leadId: 'L2', customer: 'Beta Snacks', category: 'Labels', stage: 'Warm', nextFollowUp: '2026-12-10', overdue: true, openFollowUps: 0 },
+      ],
+      reps: [{ id: 'rep_k', name: 'Kiran Rep', username: 'kiran' }, { id: 'rep_m', name: 'Manasa', username: 'manasa' }],
+    } };
+    const { saved } = await openHR({ hr: fx });
+    await tab('Admin details');
+    await userEvent.click(await screen.findByLabelText('Vamshi Sales left'));
+    const warn = await screen.findByRole('alertdialog', { name: 'Still a reporting manager, peer or lead owner' });
+    expect(warn).toHaveTextContent('Vamshi Sales holds 2 sales leads with 2 follow-ups coming up');
+    await userEvent.click(within(warn).getByRole('button', { name: 'Choose now' }));
+    const dlg = screen.getByRole('dialog', { name: /Mark as left — Vamshi Sales/ });
+    expect(dlg).toHaveTextContent('Sales leads and follow-ups — 2 leads of sales user Vamshi Sales · 2 follow-ups coming up');
+    expect(dlg).toHaveTextContent('follow-up overdue since');
+    await userEvent.click(within(dlg).getByLabelText('Served notice period'));
+    await userEvent.click(within(dlg).getByText(/Confirm — mark as left/));
+    expect(within(dlg).getByText(/Give every sales lead to another sales person first — 2 still open/)).toBeInTheDocument();
+    expect(saved.some((x) => x.hrPath === 'employees/7/exit')).toBe(false);
+    // all to Kiran, except Beta Snacks to Manasa
+    await userEvent.selectOptions(within(dlg).getByLabelText('Give all leads to'), 'rep_k');
+    await userEvent.selectOptions(within(dlg).getByLabelText('Give Beta Snacks — Labels to'), 'rep_m');
+    await userEvent.click(within(dlg).getByText(/Confirm — mark as left/));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'employees/7/exit')).toBe(true));
+    expect(saved.find((x) => x.hrPath === 'employees/7/exit').body).toMatchObject({
+      salesLeads: [{ key: 'L1|~|Pouches', repId: 'rep_k' }, { key: 'L2|~|Labels', repId: 'rep_m' }], salesAllTo: 'rep_k',
+    });
+    await waitFor(() => expect(within(dlg).getByText(/marked as left on/)).toBeInTheDocument());
+  });
+
+  it('gives a Sales / Marketing employee a sales login (Sales Users table), not a staff login', async () => {
+    const fx = hrFixture();
+    fx.employees.push({ id: 7, empCode: 'E-007', fullName: 'Vamshi Sales', firstName: 'Vamshi', departmentId: 12, department: 'Sales & Marketing', designation: 'Sales Executive', joiningDate: '2023-01-01', status: 'Active', docs: {} });
+    const { saved } = await openHR({ hr: fx });
+    await tab('Employee details');
+    await userEvent.click(await screen.findByLabelText('Select Vamshi Sales'));
+    await screen.findByText('Edit — Vamshi Sales');
+    expect(screen.getByText('New sales login')).toBeInTheDocument();
+    expect(screen.getByText(/Sales and Marketing staff get a sales login/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Task login name'), 'vamshi');
+    await userEvent.type(screen.getByLabelText('Task login password'), 'vam@123');
+    await userEvent.click(screen.getByText('Create login'));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === 'employees/7/login')).toBe(true));
+    await waitFor(() => expect(screen.getByText(/Sales login "vamshi" created in the Sales Users table/)).toBeInTheDocument());
+    expect(screen.getByText(/Signs in on the/)).toHaveTextContent('Signs in on the Sales login as vamshi');
   });
 
   it('hands a task to someone current in the same department', async () => {

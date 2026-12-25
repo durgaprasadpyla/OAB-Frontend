@@ -61,6 +61,10 @@ export default function UsersAccess() {
   const [busy, setBusy] = useState(false);
   const [nu, setNu] = useState({ username: '', password: '', role: 'user', phone: '' });
   const [shown, setShown] = useState({});   // { [userId]: revealed password } — Password column click-to-reveal
+  // Client feedback 25.12: "let us have a separate tab for all users created by hr - for the
+  // linked user with the existing ones let them appear in the same tables". HR creates only
+  // Employee-role logins (an employee's own task page); a login HR linked keeps its own role.
+  const [tab, setTab] = useState('staff');
 
   const flash = (t, text) => { setMsg({ t, text }); if (t === 'g') setTimeout(() => setMsg(null), 4000); };
 
@@ -139,6 +143,11 @@ export default function UsersAccess() {
     catch (e) { flash('r', e.message); } finally { setBusy(false); }
   }
 
+  const hrUsers = users.filter((u) => u.role === 'employee');
+  const staffUsers = users.filter((u) => u.role !== 'employee');
+  const shownUsers = tab === 'hr' ? hrUsers : staffUsers;
+  const withEmployee = tab === 'hr';
+
   return (
     <>
       <div className="card">
@@ -154,26 +163,35 @@ export default function UsersAccess() {
       </div>
 
       <div className="card">
-        <div className="ctitle">Users ({users.length})</div>
+        <div className="step-bar" role="tablist" aria-label="Users" style={{ marginBottom: 10 }}>
+          <div role="tab" aria-selected={tab === 'staff'} className={'step-tab' + (tab === 'staff' ? ' on' : '')} style={{ cursor: 'pointer' }} onClick={() => setTab('staff')}>👤 Users ({staffUsers.length})</div>
+          <div role="tab" aria-selected={tab === 'hr'} className={'step-tab' + (tab === 'hr' ? ' on' : '')} style={{ cursor: 'pointer' }} onClick={() => setTab('hr')}>🧑‍💼 Created by HR ({hrUsers.length})</div>
+        </div>
+        {tab === 'hr' && (
+          <div className="pg-sub" style={{ marginTop: 0 }}>
+            Task page logins HR created for employees on Employee details. A login HR linked that already existed (for example a manager&rsquo;s) stays under <b>Users</b>; Sales and Marketing staff get a sales login, listed under <b>Sales Users</b> below.
+          </div>
+        )}
         {err && <div className="al al-r">{err}</div>}
         {loading ? <div className="pg-sub" style={{ margin: 0 }}>Loading users…</div> : (
           <div className="tw sy">
             <table>
-              <thead><tr><th>Username</th><th style={{ width: 140 }}>Phone</th><th style={{ width: 160 }}>Role</th><th style={{ width: 100 }}>Status</th><th style={{ width: 150 }}>Password</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+              <thead><tr><th>Username</th>{withEmployee && <th>Employee</th>}<th style={{ width: 140 }}>Phone</th><th style={{ width: 160 }}>Role</th><th style={{ width: 100 }}>Status</th><th style={{ width: 150 }}>Password</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
               <tbody>
-                {users.length === 0 ? (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--i3)' }}>No users</td></tr>
-                ) : users.map((u) => (
+                {shownUsers.length === 0 ? (
+                  <tr><td colSpan={withEmployee ? 7 : 6} style={{ textAlign: 'center', padding: 20, color: 'var(--i3)' }}>{tab === 'hr' ? 'HR has not created any logins yet' : 'No users'}</td></tr>
+                ) : shownUsers.map((u) => (
                   <tr key={u.id}>
                     <td style={{ fontWeight: 600 }}>{u.username}</td>
+                    {withEmployee && <td>{u.employee || <span style={{ color: 'var(--i3)', fontSize: 11 }}>not linked to an employee</span>}</td>}
                     <td>
                       {/* Inline-editable: saves on blur when the value changed. key re-inits after reload. */}
                       <input key={u.id + '|' + (u.phone || '')} defaultValue={u.phone || ''} placeholder="—" disabled={busy}
                         onBlur={(e) => { const v = e.target.value.trim(); if (v !== (u.phone || '')) changePhone(u, v); }}
-                        style={{ height: 26, fontSize: 12, width: '100%' }} />
+                        style={{ height: 26, fontSize: 12, width: '100%', minWidth: 88 }} />
                     </td>
                     <td>
-                      <select value={u.role} disabled={busy} onChange={(e) => changeRole(u, e.target.value)} style={{ height: 28, fontSize: 12, width: '100%' }}>
+                      <select value={u.role} disabled={busy} onChange={(e) => changeRole(u, e.target.value)} style={{ height: 28, fontSize: 12, width: '100%', minWidth: withEmployee ? 220 : undefined }}>
                         {ROLE_OPTIONS.map((r) => <option key={r.v} value={r.v}>{r.l}</option>)}
                         {/* Keep an unrecognised legacy role visible so the row still reads correctly. */}
                         {u.role && !ROLES.includes(u.role) && <option value={u.role}>{roleLabel(u.role)}</option>}

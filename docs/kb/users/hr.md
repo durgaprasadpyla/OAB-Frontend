@@ -110,7 +110,10 @@ Select the **radio button** next to a name to bring that employee to the top of 
    - **TDS a month (if in a tax bracket)** and **OT rate per hour (optional)** — left blank, the OT
      rate is (gross + special) ÷ days in the month ÷ hours a day, and the box shows that figure.
    - **UAN number (PF)**, **PF member ID** and **ESI number** — they print on the pay slip and the
-     statutory statements.
+     statutory statements. The **UAN** is the employee's own 12-digit PF number that stays with them
+     from job to job. The **PF member ID** is the PF account number EPFO gives them at Bloomflex (for
+     example *TS/HYD/0012345/000/0000123*); it prints as **PF NO** on the salary slip. Leave it blank
+     if you only use the UAN.
    - An employee saved before December 2026 may only have the old CTC. The form says so; enter the
      gross to start paying them through Salary processing.
 6. **Documents**: four upload fields — **Aadhaar card**, **PAN card**, **Previous employment
@@ -125,11 +128,21 @@ Select the **radio button** next to a name to bring that employee to the top of 
 9. Click **💾 Save Employee**. The message *"Employee added as &lt;code&gt;"* confirms the new
    employee code.
 
+The Super Admin (also while viewing the app as HR) sees one more box on a new employee:
+**12-week goal (Super Admin)** — tick **Eligible for a 12 week goal** and pick the **Start date**.
+It is saved with the employee, and their task page then shows the 12-week score next to the task
+score.
+
 Once the employee is saved, two more sections appear on their form:
 
 - **Task page login** — the login that opens the employee's own task page.
   - **New login**: type a login name and a first password (at least 6 characters) and click
-    **Create login**. The employee must choose a new password at the first sign-in.
+    **Create login**. The employee must choose a new password at the first sign-in. These logins are
+    listed under **Users & Access → 🧑‍💼 Created by HR**.
+  - **Sales and Marketing staff** (a department whose name has *Sales* or *Marketing* in it) get a
+    **New sales login** instead: it is added to the **Sales Users** table, the employee signs in on the
+    normal login page with it, sees their leads, and their tasks under **✅ My tasks** in the top bar.
+    **Existing login** can also link a sales user that is already there (type its login name).
   - **Existing login (e.g. a manager's)**: type the login name of an account that already exists
     (for example the Plant Manager's) and click **Link** — that login then also gets a
     **✅ My tasks** button.
@@ -437,8 +450,8 @@ Admin can edit them too).
 
 1. In **Current or left**, find the employee (the dropdown narrows to current only / left only).
 2. Select the **Left** radio button. The **Mark as left — &lt;name&gt;** checklist opens. If the employee
-   is still someone's **reporting manager** or **peer**, a pop-up first lists those people — they must
-   be handed over before the employee can be signed off.
+   is still someone's **reporting manager** or **peer**, or a sales person who still holds **leads**, a
+   pop-up first lists them — they must be handed over before the employee can be signed off.
 3. Set the **Last working day** (defaults to today). **Total experience** is worked out for you.
 4. Pick a **Reason** (for example *Served notice period*, *Absconding*, *Asked to leave*).
 5. **Equipment — returned?** — a **Yes / No** for every item on the employee's form.
@@ -450,11 +463,19 @@ Admin can edit them too).
    now (the same people offered as reporting manager on Employee details).
 9. **Peer for** (highlighted) — for each person the employee covers on leave, choose a new peer from
    their department, or **No peer for now**.
-10. Click **Confirm — mark as left**. It refuses while a reason, a task, a reportee or a peer link is
-    still open. The new reporting managers and peers are saved on those employees.
+10. **Sales leads and follow-ups** (sales staff only) — every lead the employee owns, one line per
+    lead and category, with the stage and the next follow-up (red when it is overdue). Pick another
+    active sales person for each line, or use **Give all leads to** and change only the exceptions.
+    Each lead's follow-ups go with it.
+11. Click **Confirm — mark as left**. It refuses while a reason, a task, a reportee, a peer link or a
+    sales lead is still open. The new reporting managers and peers are saved on those employees, the
+    leads move to the people you picked, and the employee's sales login is closed (status *Left*).
 
 If the employee had their own task-page login (role *Employee*), it is switched off. A shared login
 that was only linked (for example a manager's) is left as it is.
+
+A sales employee whose sales login was never linked on Employee details is matched by name. If no
+sales user matches, the checklist says so: check **Sales Users** for any leads still in their name.
 
 ### Experience and conduct letters
 

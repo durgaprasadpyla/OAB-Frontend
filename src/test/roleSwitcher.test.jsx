@@ -24,7 +24,10 @@ describe('Super Admin role switcher', () => {
     expect(badge()).toHaveAttribute('aria-expanded', 'true');
     const list = await screen.findByRole('listbox');
     const opts = await within(list).findAllByRole('option');
-    expect(opts.length).toBe(22);                                    // every role the server listed (+ u1/u2/account/dispatch, 27.11)
+    expect(opts.length).toBe(23);                                    // every role the server listed (+ u1/u2/account/dispatch, 27.11; + coordinator)
+    // 25.12: the Employee role is only ever an employee's own task login — not in this list
+    expect(opts.some((o) => /^\s*Employee\b/.test(o.textContent) || /\bemployee$/.test(o.textContent))).toBe(false);
+    expect(opts.some((o) => /Coordinator/.test(o.textContent))).toBe(true);
     const sel = opts.filter((o) => o.getAttribute('aria-selected') === 'true');
     expect(sel).toHaveLength(1);
     expect(sel[0]).toHaveTextContent('Super Admin');

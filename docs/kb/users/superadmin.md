@@ -47,7 +47,7 @@ Admin is also the only login that can **create and delete users**, maintain the 
 
 The badge **👤 &lt;you&gt; (Super Admin) ▾** in the header is a dropdown.
 
-1. Click it. **View the app as** lists every role on the server.
+1. Click it. **View the app as** lists every role on the server, except *Employee* (the task-page logins HR creates, listed under Users & Access → 🧑‍💼 Created by HR).
 2. Pick a role. The app shows that role's landing page, menus and screens. The badge turns amber and
    reads **Viewing as &lt;Role&gt;**.
 3. To return, open the badge and choose **↩ Back to Super Admin** (or pick **Super Admin — your
@@ -110,7 +110,15 @@ Above the tabs sit the **raw-material rates** — **BOPP**, **AF BOPP**, **AF LD
    (U2), *FG Entry — all other jobs* (U1), *Account — Invoicing*, *Dispatches*.
 2. Click **+ Add User**. The new user must choose their own password at first sign-in.
 
-**The Users list** (Username, Phone, Role, Status, Password, Actions):
+**The Users list** has two tabs:
+
+- **👤 Users** — the staff logins. A login HR only linked to an employee (for example a manager's)
+  stays here.
+- **🧑‍💼 Created by HR** — the task-page logins HR created on Employee details, with an **Employee**
+  column saying whose each one is. Sales and Marketing staff get a sales login instead, listed under
+  **Sales Users** below.
+
+Each tab has the same columns (Username, Phone, Role, Status, Password, Actions):
 
 - **Phone** — edit in place; it saves when you click away.
 - **Role** — change from the dropdown; it saves immediately.

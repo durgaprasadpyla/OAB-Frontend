@@ -72,6 +72,26 @@ describe('Users & Access', () => {
     expect(store.find((u) => u.username === 'newbie').role).toBe('user');
   });
 
+  it('keeps the logins HR created in their own tab, saying whose each one is', async () => {
+    const user = userEvent.setup();
+    installUsersFetch([
+      { id: 1, username: 'superadmin', role: 'superadmin', disabled: false },
+      { id: 2, username: 'plantmgr', role: 'pm', disabled: false, employee: 'Dev Manager' },     // linked by HR, still a staff login
+      { id: 3, username: 'asha', role: 'employee', disabled: false, employee: 'Asha Rao' },
+      { id: 4, username: 'orphan', role: 'employee', disabled: false },
+    ]);
+    render(<DataProvider><UsersAccess /></DataProvider>);
+    await screen.findByText('plantmgr');
+    expect(screen.getByRole('tab', { name: /Users \(2\)/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('asha')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: /Created by HR \(2\)/ }));
+    expect(await screen.findByText('asha')).toBeInTheDocument();
+    expect(screen.getByText('Asha Rao')).toBeInTheDocument();
+    expect(screen.getByText('not linked to an employee')).toBeInTheDocument();
+    expect(screen.queryByText('plantmgr')).toBeNull();
+    expect(screen.getByText(/Sales and Marketing staff get a sales login/)).toBeInTheDocument();
+  });
+
   it('disables a user via the admin API', async () => {
     const user = userEvent.setup();
     const store = installUsersFetch([{ id: 1, username: 'superadmin', role: 'superadmin', disabled: false }, { id: 2, username: 'plantguy', role: 'plant', disabled: false }]);

@@ -124,6 +124,8 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
   const [mgr, setMgr] = useState({});           // reportee id → new reporting manager id
   const [peer, setPeer] = useState({});         // employee id → new peer id | 'none'
   const [warn, setWarn] = useState(false);      // the "still the reporting manager / peer for…" pop-up
+  const [leads, setLeads] = useState({});       // sales lead line key → sales user id
+  const [allTo, setAllTo] = useState('');       // "Give all to" sales user id
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [letter, setLetter] = useState(null);
@@ -140,7 +142,8 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
     hrApi.exitCheck(emp.id).then((c) => {
       absorb(c);
       // Client feedback Dec 25: say at once who still reports to this person, and whose peer they are.
-      if (mode === 'leave' && !GONE.includes(c.employee && c.employee.status) && ((c.reportees || []).length || (c.peerOf || []).length)) setWarn(true);
+      const salesLines = c.sales && c.sales.linked ? (c.sales.lines || []).length : 0;
+      if (mode === 'leave' && !GONE.includes(c.employee && c.employee.status) && ((c.reportees || []).length || (c.peerOf || []).length || salesLines)) setWarn(true);
     }, (e) => setError(err(e)));
   }, [emp.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -159,6 +162,14 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
   const openReportees = reportees.filter((r) => !mgr[r.id]);
   const openPeers = peerOf.filter((r) => !peer[r.id]);
   const names = (list) => list.map((r) => r.fullName).join(', ');
+  // Client feedback 25.12: a sales employee's leads (and their follow-ups) go to other sales people first
+  const sales = check.sales || null;
+  const lines = sales && sales.linked ? (sales.lines || []) : [];
+  const salesReps = sales && sales.linked ? (sales.reps || []) : [];
+  const leadTo = (l) => leads[l.key] || allTo;
+  const openLeads = lines.filter((l) => !leadTo(l));
+  const followUps = lines.reduce((n, l) => n + (l.openFollowUps || 0), 0);
+  const repLabel = (id) => (salesReps.find((r) => r.id === id) || {}).name || '';
   const e = { ...check.employee, exitDate: mode === 'leave' ? lwd : check.employee.exitDate };
 
   const answersBody = () => ({
@@ -171,6 +182,7 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
     if (openTasks.length) { setMsg({ t: 'r', text: `Give every task to someone, or stop it — ${openTasks.length} still open.` }); return; }
     if (openReportees.length) { setMsg({ t: 'r', text: `Choose the new reporting manager for ${names(openReportees)} first.` }); return; }
     if (openPeers.length) { setMsg({ t: 'r', text: `Choose a new peer for ${names(openPeers)} first (or "No peer for now").` }); return; }
+    if (openLeads.length) { setMsg({ t: 'r', text: `Give every sales lead to another sales person first — ${openLeads.length} still open.` }); return; }
     setBusy(true);
     try {
       const r = await hrApi.setExit(emp.id, {
@@ -178,6 +190,8 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
         reassign: tasks.map((t) => (plan[t.id] === 'cancel' ? { taskId: t.id, cancel: true } : { taskId: t.id, toEmployeeId: Number(plan[t.id]) })),
         reportees: reportees.map((r) => ({ employeeId: r.id, managerId: Number(mgr[r.id]) })),
         peers: peerOf.map((r) => (peer[r.id] === 'none' ? { employeeId: r.id, noPeer: true } : { employeeId: r.id, peerId: Number(peer[r.id]) })),
+        salesLeads: lines.map((l) => ({ key: l.key, repId: leadTo(l) })),
+        ...(allTo ? { salesAllTo: allTo } : {}),
       });
       absorb(r.clearance);
       onDone && onDone(r);
@@ -226,7 +240,7 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
       </Section>
       {check.login && check.login.username && (
         <div className="pg-sub" style={{ marginTop: 6, marginBottom: 0 }}>
-          Task page login <b>{check.login.username}</b>{check.login.personal ? (left ? (check.login.disabled ? ' — disabled.' : '') : ' — switched off when the employee is marked as left.') : ' — a shared role login; it is left as it is.'}
+          {check.login.kind === 'sales' ? 'Sales login' : 'Task page login'} <b>{check.login.username}</b>{check.login.personal ? (left ? (check.login.disabled ? ' — disabled.' : '') : ' — switched off when the employee is marked as left.') : ' — a shared role login; it is left as it is.'}
         </div>
       )}
 
@@ -258,6 +272,46 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
             ))}
           </Section>
         </div>
+      )}
+
+      {!left && sales && !sales.linked && (
+        <div className="al al-y" style={{ marginTop: 10 }}>
+          No sales login is linked to {emp.fullName}, so their leads cannot be checked here. Link it on Employee details → Task page login first (Existing login → their sales user name).
+        </div>
+      )}
+      {!left && lines.length > 0 && (
+        <div style={{ border: '2px solid #9ec5f0', background: '#f3f8fe', borderRadius: 8, padding: '2px 10px 8px', marginTop: 10 }}>
+          <div className="fbar" style={{ marginTop: 10, marginBottom: 4, alignItems: 'center' }}>
+            <div className="ctitle" style={{ fontSize: 12, margin: 0, flex: 1 }}>
+              Sales leads and follow-ups — {lines.length} lead{lines.length === 1 ? '' : 's'} of sales user <b>{sales.repName}</b>{followUps ? ` · ${followUps} follow-up${followUps === 1 ? '' : 's'} coming up` : ''}; give each to another sales person
+            </div>
+            <select value={allTo} aria-label="Give all leads to" onChange={(ev) => setAllTo(ev.target.value)} style={selStyle}>
+              <option value="">Give all to…</option>
+              {salesReps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </div>
+          {sales.matchedBy === 'name' && <div className="pg-sub" style={{ margin: '0 0 6px' }}>Found by name — the sales user <b>{sales.username}</b>. Check it is {emp.fullName}&rsquo;s.</div>}
+          <div style={{ border: '1px solid var(--bd)', borderRadius: 8, background: 'var(--wh)', maxHeight: 300, overflowY: 'auto' }}>
+            {lines.map((l) => (
+              <Row key={l.key} done={!!leadTo(l)} label={<>
+                <b>{l.customer || 'Lead'}</b>{l.category ? <span style={{ color: 'var(--i2)' }}> — {l.category}</span> : null}
+                <span style={{ fontSize: 11, color: 'var(--i3)' }}>{l.stage ? ' · ' + l.stage : ''}</span>
+                {l.nextFollowUp && <span style={{ fontSize: 11, marginLeft: 6, color: l.overdue ? 'var(--red)' : 'var(--i2)' }}>
+                  {l.overdue ? `follow-up overdue since ${fmtDate(l.nextFollowUp)}` : `next follow-up ${fmtDate(l.nextFollowUp)}`}</span>}
+              </>}>
+                <select value={leads[l.key] || ''} aria-label={`Give ${l.customer}${l.category ? ' — ' + l.category : ''} to`} onChange={(ev) => setLeads({ ...leads, [l.key]: ev.target.value })} style={selStyle}>
+                  <option value="">{allTo ? `${repLabel(allTo)} (all)` : 'Give to…'}</option>
+                  {salesReps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+              </Row>
+            ))}
+          </div>
+          {salesReps.length === 0 && <div className="al al-y" style={{ marginTop: 6 }}>There is no other active sales user to take these leads — add one under Users &amp; Access → Sales Users first.</div>}
+          <div className="pg-sub" style={{ margin: '6px 0 0' }}>Each lead&rsquo;s follow-ups go with it. {emp.fullName}&rsquo;s sales login is closed (status Left) when they are marked as left.</div>
+        </div>
+      )}
+      {!left && sales && sales.linked && lines.length === 0 && (
+        <div className="pg-sub" style={{ marginTop: 8, marginBottom: 0 }}>Sales user <b>{sales.repName}</b> holds no leads — the sales login is closed when {emp.fullName} is marked as left.</div>
       )}
 
       {!left && (
@@ -294,7 +348,7 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
       {letter && <LetterView kind={letter} emp={e} onClose={() => setLetter(null)} />}
       {warn && (
         <div style={{ ...ovlStyle, zIndex: 9750 }} onClick={() => setWarn(false)}>
-          <div style={{ ...sheetStyle, maxWidth: 520 }} role="alertdialog" aria-modal="true" aria-label="Still a reporting manager or peer" onClick={(ev) => ev.stopPropagation()}>
+          <div style={{ ...sheetStyle, maxWidth: 520 }} role="alertdialog" aria-modal="true" aria-label="Still a reporting manager, peer or lead owner" onClick={(ev) => ev.stopPropagation()}>
             <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>⚠ Before {emp.fullName} leaves</div>
             {reportees.length > 0 && (
               <div style={{ marginBottom: 8, fontSize: 13 }}>
@@ -306,6 +360,11 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
               <div style={{ marginBottom: 8, fontSize: 13 }}>
                 {emp.fullName} is the <b>peer</b> for:
                 <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>{peerOf.map((r) => <li key={r.id}>{r.fullName}{r.designation ? ` — ${r.designation}` : ''}</li>)}</ul>
+              </div>
+            )}
+            {lines.length > 0 && (
+              <div style={{ marginBottom: 8, fontSize: 13 }}>
+                {emp.fullName} holds <b>{lines.length} sales lead{lines.length === 1 ? '' : 's'}</b>{followUps ? <> with <b>{followUps} follow-up{followUps === 1 ? '' : 's'}</b> coming up</> : null} — they must go to another sales person.
               </div>
             )}
             <div className="pg-sub" style={{ margin: '0 0 10px' }}>Choose who takes over for each of them in the checklist — {emp.fullName} can be marked as left only after that.</div>

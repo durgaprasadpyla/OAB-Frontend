@@ -101,6 +101,9 @@ export function hrmsBody(editing) {
 }
 
 /** The task page login: create one (role "employee", own password on first sign-in) or link an existing one. */
+/** Sales and Marketing staff get a sales login (client feedback 25.12) — same rule as the server's. */
+export const isSalesDept = (department) => /sales|marketing/i.test(String(department || ''));
+
 export function TaskLogin({ emp, onChanged }) {
   const [mode, setMode] = useState('create');
   const [u, setU] = useState('');
@@ -108,15 +111,22 @@ export function TaskLogin({ emp, onChanged }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   if (!emp || !emp.id) return null;
+  const sales = isSalesDept(emp.department);
+  const salesLogin = !!emp.salesRepId || emp.loginKind === 'sales';
   async function link() {
     if (!u.trim()) { setMsg({ t: 'r', text: 'Give the login name.' }); return; }
     if (mode === 'create' && p.length < 6) { setMsg({ t: 'r', text: 'The first password needs at least 6 characters.' }); return; }
     setBusy(true);
     try {
       const r = await hrApi.linkLogin(emp.id, { username: u.trim(), password: mode === 'create' ? p : null });
-      setMsg({ t: 'g', text: mode === 'create' ? `✅ Login "${r.username}" created — ${emp.firstName || emp.fullName} sets a new password at the first sign-in.` : `✅ Linked to "${r.username}".` });
+      const who = emp.firstName || emp.fullName;
+      setMsg({ t: 'g', text: r.kind === 'sales'
+        ? (mode === 'create'
+          ? `✅ Sales login "${r.username}" created in the Sales Users table — ${who} signs in on the Sales login and sees their tasks under ✅ My tasks.`
+          : `✅ Linked to the sales login "${r.username}".`)
+        : (mode === 'create' ? `✅ Login "${r.username}" created — ${who} sets a new password at the first sign-in.` : `✅ Linked to "${r.username}".`) });
       setU(''); setP('');
-      onChanged(r.username);
+      onChanged(r.username, r.kind || 'staff');
     } catch (e) { setMsg({ t: 'r', text: err(e) }); } finally { setBusy(false); }
   }
   async function unlink() {
@@ -129,25 +139,35 @@ export function TaskLogin({ emp, onChanged }) {
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
       {emp.loginUsername ? (
         <div className="fbar" style={{ marginBottom: 4 }}>
-          <span style={{ fontSize: 13 }}>Signs in as <b>{emp.loginUsername}</b> to see their tasks{emp.reportees ? ' and their team' : ''}.</span>
+          <span style={{ fontSize: 13 }}>
+            {salesLogin ? <>Signs in on the <b>Sales login</b> as <b>{emp.loginUsername}</b> — their leads, and their tasks under ✅ My tasks.</>
+              : <>Signs in as <b>{emp.loginUsername}</b> to see their tasks{emp.reportees ? ' and their team' : ''}.</>}
+          </span>
           <button type="button" className="btn btn-s" onClick={unlink}>Unlink</button>
         </div>
       ) : (
         <div className="fbar" style={{ marginBottom: 4 }}>
-          <label className="cb"><input type="radio" name="tl-mode" checked={mode === 'create'} onChange={() => setMode('create')} /><span>New login</span></label>
-          <label className="cb"><input type="radio" name="tl-mode" checked={mode === 'link'} onChange={() => setMode('link')} /><span>Existing login (e.g. a manager&rsquo;s)</span></label>
+          <label className="cb"><input type="radio" name="tl-mode" checked={mode === 'create'} onChange={() => setMode('create')} /><span>{sales ? 'New sales login' : 'New login'}</span></label>
+          <label className="cb"><input type="radio" name="tl-mode" checked={mode === 'link'} onChange={() => setMode('link')} /><span>{sales ? 'Existing login (a sales user or a manager’s)' : 'Existing login (e.g. a manager’s)'}</span></label>
           <input placeholder="login name" value={u} aria-label="Task login name" onChange={(e) => setU(e.target.value)} style={{ width: 150 }} />
           {mode === 'create' && <input type="password" placeholder="first password" value={p} aria-label="Task login password" onChange={(e) => setP(e.target.value)} style={{ width: 150 }} autoComplete="new-password" />}
           <button type="button" className="btn btn-s" onClick={link} disabled={busy}>{mode === 'create' ? 'Create login' : 'Link'}</button>
         </div>
       )}
-      <div className="pg-sub" style={{ marginTop: 0 }}>Optional — an employee with a login sees and closes their own tasks; without one HR and the manager still track them.</div>
+      <div className="pg-sub" style={{ marginTop: 0 }}>
+        {sales
+          ? 'Sales and Marketing staff get a sales login: it is added to the Sales Users table (Users & Access), they sign in on the Sales login, and their tasks are under ✅ My tasks there. Optional — without one HR and the manager still track their tasks.'
+          : 'Optional — an employee with a login sees and closes their own tasks; without one HR and the manager still track them.'}
+      </div>
     </>
   );
 }
 
-/** Super Admin only: "Eligible for a 12-week goal" + the start date. */
-export function GoalEligibility({ emp, onChanged }) {
+/**
+ * Super Admin only: "Eligible for a 12-week goal" + the start date. For an employee not saved
+ * yet the tick and date are kept in `pending` and applied when the employee is saved.
+ */
+export function GoalEligibility({ emp, onChanged, pending, onPending }) {
   const [on, setOn] = useState(!!emp.goalEligible);
   const [start, setStart] = useState('');
   const [msg, setMsg] = useState(null);
@@ -161,7 +181,20 @@ export function GoalEligibility({ emp, onChanged }) {
       setStart(c ? c.startDate : '');
     }, () => setCycle(null));
   }, [emp.id, emp.goalEligible]);
-  if (!emp.id) return null;
+  if (!emp.id) {
+    if (!onPending) return null;
+    const pe = pending || { on: false, start: '' };
+    return (
+      <>
+        {sub('12-week goal (Super Admin)')}
+        <div className="fbar" style={{ marginBottom: 4 }}>
+          <label className="cb"><input type="checkbox" checked={pe.on} aria-label="Eligible for a 12 week goal" onChange={(e) => onPending({ ...pe, on: e.target.checked })} /><span>Eligible for a 12 week goal</span></label>
+          {pe.on && <label style={{ fontSize: 12 }}>Start date <input type="date" value={pe.start || ''} aria-label="12 week goal start date" onChange={(e) => onPending({ ...pe, start: e.target.value })} /></label>}
+          <span className="pg-sub" style={{ margin: 0 }}>Saved with the employee — their login page then shows the 12-week score next to the task score.</span>
+        </div>
+      </>
+    );
+  }
   async function save(restart = false) {
     if (on && !start) { setMsg({ t: 'r', text: 'Pick the start date of the 12-week year.' }); return; }
     try {

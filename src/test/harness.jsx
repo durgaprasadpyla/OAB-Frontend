@@ -66,7 +66,7 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       if (role !== 'superadmin') return res(403, { error: 'Forbidden' });
       return res(200, ['superadmin', 'user', 'padmin', 'plant', 'qc', 'pm', 'scrap', 'purchase', 'sadmin', 'quote',
         'sales', 'hr', 'planner', 'stores', 'ppc', 'mis', 'plan', 'jss',
-        'u1', 'u2', 'account', 'dispatch'].map((r) => ({ role: r })));
+        'u1', 'u2', 'account', 'dispatch', 'employee', 'coordinator'].map((r) => ({ role: r })));
     }
 
     if (u.includes('/api/seq/')) {
@@ -425,6 +425,8 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
             id: e.id, empCode: e.empCode, fullName: e.fullName, department: e.department, designation: e.designation,
             options: (hr.employees || []).filter((o) => o.id !== id && o.id !== e.id && o.departmentId === e.departmentId && !GONE.includes(o.status)),
           })),
+          // Dec 25: a sales employee's lead lines (hr.salesBook[id]) and who can take them
+          ...(hr.salesBook && hr.salesBook[id] ? { sales: { linked: true, matchedBy: 'linked', ...hr.salesBook[id] } } : {}),
         };
       };
       const compOffsOf = (id) => {
@@ -560,6 +562,11 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         }
         (body.reportees || []).forEach((r) => { hr.employees = hr.employees.map((e) => (e.id === r.employeeId ? { ...e, reportingManagerId: r.managerId } : e)); });
         (body.peers || []).forEach((r) => { hr.employees = hr.employees.map((e) => (e.id === r.employeeId ? { ...e, peerEmployeeId: r.noPeer ? null : r.peerId } : e)); });
+        if (body.left && hr.salesBook && hr.salesBook[id]) {
+          const given = new Map((body.salesLeads || []).map((l) => [l.key, l.repId]));
+          if (hr.salesBook[id].lines.some((l) => !given.get(l.key))) return res(400, { message: 'Give every lead to another sales person first' });
+          hr.salesBook[id] = { ...hr.salesBook[id], status: 'Left', lines: [] };
+        }
         applyAnswers(id, body);
         (body.reassign || []).forEach((r) => {
           hr.tasks = (hr.tasks || []).map((x) => (x.id !== r.taskId ? x : r.cancel ? { ...x, status: 'CANCELLED' } : { ...x, employeeId: r.toEmployeeId }));
@@ -721,7 +728,10 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       }
       if (/^employees\/\d+\/login$/.test(path) && method === 'POST') {
         const id = Number(path.split('/')[1]);
-        hr.employees = (hr.employees || []).map((e) => (e.id === id ? { ...e, loginUsername: body.username } : e));
+        const who = (hr.employees || []).find((e) => e.id === id) || {};
+        const sales = /sales|marketing/i.test(String(who.department || ''));   // Dec 25: Sales / Marketing → a sales user
+        hr.employees = (hr.employees || []).map((e) => (e.id === id ? { ...e, loginUsername: body.username, salesRepId: sales ? 'rep_' + id : null } : e));
+        if (sales) return res(200, { username: body.username, exists: true, kind: 'sales', role: 'sales', personal: true });
         return res(200, { username: body.username, exists: true, role: body.password ? 'employee' : 'pm', personal: !!body.password });
       }
       if (path === 'leave-requests' && method === 'POST') {

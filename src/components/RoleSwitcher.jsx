@@ -8,6 +8,10 @@ import { ROLE_LABEL, landingPath } from '../lib/roles.js';
 // (the badge remounts when a view-as switch swaps the ops header for a role bar).
 let cachedRoles = null;
 
+// Client feedback 25.12: "all the task logins that are created by HR, let them not come in
+// the scroll here" — the Employee role is only ever an employee's own task-page login.
+const HIDDEN_FROM_SWITCHER = new Set(['employee']);
+
 /** Display name for a role code the server sent; falls back to the code itself. */
 export function roleLabel(r) {
   if (ROLE_LABEL[r]) return ROLE_LABEL[r];
@@ -46,7 +50,8 @@ export default function RoleSwitcher({ variant = 'hdr', dark = true }) {
     setErr('');
     try {
       const list = await usersApi.roles();
-      cachedRoles = (Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : x && x.role)).filter(Boolean);
+      cachedRoles = (Array.isArray(list) ? list : []).map((x) => (typeof x === 'string' ? x : x && x.role)).filter(Boolean)
+        .filter((r) => !HIDDEN_FROM_SWITCHER.has(r));
       setRoles(cachedRoles);
     } catch (e) {
       setErr(e.message || 'Could not load roles');
