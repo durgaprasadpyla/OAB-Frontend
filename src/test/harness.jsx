@@ -713,8 +713,19 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       if (/^salary-run\/\d{4}-\d{2}\/lines\/\d+\/undo$/.test(path) && method === 'POST') {
         const empId = Number(path.split('/')[3]);
         const run = hr.salaryRun;
-        run.lines = run.lines.map((l) => (l.employeeId === empId ? { ...l, status: 'Unpaid', paidOn: null, canPay: true } : l));
-        return res(200, run);
+        if (run) run.lines = run.lines.map((l) => (l.employeeId === empId ? { ...l, status: 'Unpaid', paidOn: null, canPay: true } : l));
+        if (hr.attendance) hr.attendance = { ...hr.attendance, employees: hr.attendance.employees.map((r) => (r.employeeId === empId ? { ...r, locked: false } : r)) };
+        return res(200, run || {});
+      }
+      // Client 26.12: take back every payment of the month (a trial run)
+      if (/^salary-run\/\d{4}-\d{2}\/undo$/.test(path) && method === 'POST') {
+        const run = hr.salaryRun;
+        const paid = run ? run.lines.filter((l) => l.status === 'Paid').length : (hr.attendance ? hr.attendance.employees.filter((r) => r.locked).length : 0);
+        if (!paid) return res(409, { message: 'No salary for this month is marked paid' });
+        if (hr.statutoryPaidMonth) return res(409, { message: 'PF / ESI / PT for this month are already marked paid — take that back on HR Statutory Compliances first' });
+        if (run) run.lines = run.lines.map((l) => (l.status === 'Paid' ? { ...l, status: 'Unpaid', paidOn: null, canPay: true } : l));
+        if (hr.attendance) hr.attendance = { ...hr.attendance, employees: hr.attendance.employees.map((r) => ({ ...r, locked: false })) };
+        return res(200, run || {});
       }
       if (path === 'leave-credits' && method === 'POST') {
         const emp = (hr.employees || []).find((e) => e.id === Number(body.employeeId)) || {};

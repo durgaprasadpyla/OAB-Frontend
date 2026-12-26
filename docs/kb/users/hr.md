@@ -216,8 +216,17 @@ the weekly off — ＋ Give comp off**: give the days and the remarks, and the c
 day shows a small **CO**, and the bar says **Comp off given ✓**). It is taken later — usually in the
 next week — as a **CO** day on the grid or on Leave details.
 
-Once a salary is paid, that employee's row for the month is **🔒 paid** and cannot be changed (undo
-the payment first).
+Once a salary is paid, that employee's row for the month is **🔒 paid** and cannot be changed — a
+paid slip must match the attendance it was paid on. To correct it:
+
+- **Whole month** (for example after a trial payroll run): the yellow note above the grid says how
+  many employees are paid. Click **🔓 Reopen &lt;month&gt; for editing** and confirm — every payment of
+  the month is taken back, the rows open, and the salaries are worked out again from the attendance.
+- **One person**: select a day on their row and click **🔓 Undo the payment to edit**.
+
+Then pay the salaries again under **Salary processing**. Both are refused while PF, ESI or PT for that
+month is marked paid — the message names which; take it back first on **HR Statutory Compliances**
+(the **✕** on its chip).
 
 ---
 
@@ -264,7 +273,8 @@ come cannot be ticked.
 
 A paid line shows **✓ Paid &lt;date&gt;**; it no longer moves if attendance, rates or holidays change.
 **⬇ Bank letter (paid)** downloads the letter again for a paid date. **Undo** takes a payment back
-(and the advance instalment with it) — it is refused once PF, ESI or PT for that month is marked paid.
+(and the advance instalment with it); **↩ Undo all payments** takes back every paid salary of the
+month at once (a trial run). Both are refused once PF, ESI or PT for that month is marked paid.
 
 **Downloads** — **⬇ Salary sheet** (the full sheet in the workbook's columns), **⬇ Cash sheet** (the
 cash parts to hand over). Click a name to see that employee's **pay slip**.
@@ -546,8 +556,9 @@ more than the salary. A month that has not started cannot be paid.
 Working days not marked on the attendance grid count as loss of pay. Mark them (or use
 **✓ Mark unmarked working days present**) and the line updates.
 
-**I need to change a paid salary.**
-Click **Undo** on the line, fix the attendance or inputs, and pay it again. Undo is refused once
+**I need to change a paid salary.** / **The attendance is locked after a payroll run.**
+Click **Undo** on the line (or **🔓 Reopen &lt;month&gt; for editing** on the Attendance grid for the whole
+month), fix the attendance or inputs, and pay it again. Undo is refused once
 PF, ESI or PT for that month is marked paid — take that payment back first on HR Statutory
 Compliances.
 

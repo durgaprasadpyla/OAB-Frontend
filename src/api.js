@@ -239,6 +239,7 @@ export const hrApi = {
   updateSalaryLine: (month, employeeId, body) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/lines/${encodeURIComponent(employeeId)}`, { method: 'PUT', body }),
   paySalaries: (month, body) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/pay`, { method: 'POST', body }),
   undoSalary: (month, employeeId) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/lines/${encodeURIComponent(employeeId)}/undo`, { method: 'POST' }),
+  undoSalaryMonth: (month) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/undo`, { method: 'POST' }),
   apb: (year) => api('/api/hr/apb' + qs({ year })),
   addApbPayment: (body) => api('/api/hr/apb-payments', { method: 'POST', body }),
   deleteApbPayment: (id) => api('/api/hr/apb-payments/' + encodeURIComponent(id), { method: 'DELETE' }),

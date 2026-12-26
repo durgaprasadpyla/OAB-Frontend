@@ -3,7 +3,7 @@ import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp } from './harness.jsx';
 import HR from '../pages/HR.jsx';
-import { bankSheetRows, cellValue, lastMonth, monthShort, rowTotals, upcomingNudges } from '../pages/hr/pay.js';
+import { bankSheetRows, cellValue, lastMonth, monthLabel, monthShort, rowTotals, upcomingNudges } from '../pages/hr/pay.js';
 import { slipHtml } from '../pages/hr/SalarySlips.jsx';
 import { workingDays } from '../pages/hr/LeaveDetails.jsx';
 import { compOffSheetHtml } from '../pages/hr/CompOffs.jsx';
@@ -209,6 +209,35 @@ describe('HR salaries — Attendance grid', () => {
     expect(changes.every((c) => c.employeeId === 1 && c.status === 'P')).toBe(true);
   });
 
+  it('reopens a paid month for editing in one go (a trial payroll run), after a warning', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { saved } = await openTab('Attendance');
+    const note = await screen.findByRole('note', { name: 'Paid month' });
+    expect(note).toHaveTextContent(`The ${monthLabel(MONTH)} salary is marked paid for 1 of 2 employees, so their attendance is locked`);
+    await userEvent.click(within(note).getByRole('button', { name: `🔓 Reopen ${monthLabel(MONTH)} for editing` }));
+    expect(ask.mock.calls[0][0]).toMatch(/Take back the .* salary payments of 1 employee\?/);
+    await waitFor(() => expect(saved.some((x) => x.hrPath === `salary-run/${MONTH}/undo` && x.method === 'POST')).toBe(true));
+    await waitFor(() => expect(screen.getByText(/is open for editing again — 1 payment taken back/)).toBeInTheDocument());
+    expect(screen.queryByRole('note', { name: 'Paid month' })).toBeNull();
+    expect(screen.getAllByText(/Dev Manager/)[0].textContent).not.toMatch(/🔒/);
+  });
+
+  it('takes back one person\'s payment from their locked row, and does nothing when the warning is cancelled', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { saved } = await openTab('Attendance');
+    await waitFor(() => expect(screen.getAllByText(/Dev Manager/).length).toBeGreaterThan(0));
+    const dev = screen.getAllByText(/Dev Manager/)[0].closest('tr');
+    const cells = dev.querySelectorAll('td.c');
+    await userEvent.click(cells[cells.length - 1]);                       // a day with no booked leave
+    expect(screen.getByText(/Salary for .* is paid, so this attendance is locked/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Undo Dev Manager's payment"));
+    expect(saved.some((x) => /\/undo$/.test(x.hrPath || ''))).toBe(false);
+    ask.mockReturnValue(true);
+    await userEvent.click(screen.getByLabelText("Undo Dev Manager's payment"));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === `salary-run/${MONTH}/lines/3/undo`)).toBe(true));
+    await waitFor(() => expect(screen.getByText(/Dev Manager's attendance is open again/)).toBeInTheDocument());
+  });
+
   it('sends a booked multi-day leave to Leave details instead of changing it on the grid', async () => {
     await openTab('Attendance');
     await waitFor(() => expect(screen.getAllByText(/Dev Manager/).length).toBeGreaterThan(0));
@@ -287,6 +316,17 @@ describe('HR salaries — Salary processing', () => {
     expect(exported[0].rows.find((r) => r[1] === 'E-001')).toEqual([1, 'E-001', 'Asha Rao', '1234567890', 'HDFC0001', 'Kukatpally', 16191, `Salary ${monthShort(MONTH)}`]);
     expect(localStorage.getItem('blm_bank_debit_account')).toBe('50200012345678');
     await waitFor(() => expect(screen.getByText(/1 salary paid/)).toBeInTheDocument());
+  });
+
+  it('takes back every payment of the month with ↩ Undo all payments', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { saved } = await openTab('Salary processing');
+    await waitFor(() => expect(screen.getByText('Dev Manager')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /Undo all payments/ }));
+    await waitFor(() => expect(saved.some((x) => x.hrPath === `salary-run/${MONTH}/undo`)).toBe(true));
+    await waitFor(() => expect(screen.getByText(/1 salary of .* unpaid again — the attendance can be changed/)).toBeInTheDocument());
+    expect(screen.getByLabelText('Tick Dev Manager to pay')).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Undo all payments/ })).toBeDisabled();
   });
 
   it('lets HR change the advance deduction on an unpaid line (or remove it with 0)', async () => {

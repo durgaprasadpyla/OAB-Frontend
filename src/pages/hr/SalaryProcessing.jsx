@@ -113,6 +113,17 @@ function SalaryRun() {
     catch (e) { flash('r', err(e)); }
   }
 
+  /** Client 26.12: take back a whole trial run — every paid salary of the month. */
+  async function undoAll() {
+    const n = lines.filter((l) => l.status === 'Paid').length;
+    if (!window.confirm(`Take back all ${n} paid salar${n === 1 ? 'y' : 'ies'} of ${monthLabel(month)}?\n\n`
+      + 'Each line is worked out again from today\'s attendance (which opens for editing again) and its advance repayment is removed. '
+      + 'Do this only if the bank has not paid them.')) return;
+    setBusy(true);
+    try { setData(await hrApi.undoSalaryMonth(month)); setPicked(new Set()); flash('g', `${n} salar${n === 1 ? 'y' : 'ies'} of ${monthLabel(month)} unpaid again — the attendance can be changed.`); }
+    catch (e) { flash('r', err(e)); } finally { setBusy(false); }
+  }
+
   function exportCash() {
     const rows = cashSheetRows(lines, month);
     exportSheets([{ name: 'Hand Cash', rows, widths: [7, 12, 26, 18, 16, 12, 10, 18, 12] }], `Hand_Cash_${monthShort(month)}.xlsx`);
@@ -142,6 +153,7 @@ function SalaryRun() {
         <button className="btn btn-s" onClick={exportCash} disabled={!lines.length}>⬇ Cash sheet</button>
         <button className="btn btn-s" disabled={!paidDates.length}
           onClick={() => setDialog({ mode: 'report', date: paidDates[paidDates.length - 1] || '', debit: localStorage.getItem(DEBIT_KEY) || '' })}>⬇ Bank letter (paid)</button>
+        <button className="btn btn-s" disabled={!paidDates.length || busy} onClick={undoAll} title="Take back every paid salary of the month (a trial run), so the attendance can be corrected">↩ Undo all payments</button>
         <button className="btn btn-g" disabled={!pickedLines.length || busy}
           onClick={() => setDialog({ mode: 'pay', paidOn: today(), debit: localStorage.getItem(DEBIT_KEY) || '' })}>
           🏦 Pay {pickedLines.length || ''} ticked

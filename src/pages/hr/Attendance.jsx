@@ -245,6 +245,34 @@ export default function Attendance() {
     </label>
   );
   const units2 = [...new Set(rows.map((r) => weeklyOffText(r.weeklyOff || ['SUN'])))];
+  // Client 26.12: a paid salary locks that person's attendance for the month. A trial run
+  // that paid everyone is taken back here in one go, or one person at a time.
+  const allRows = (grid && grid.employees) || [];
+  const lockedCount = allRows.filter((r) => r.locked).length;
+  async function reopenMonth() {
+    const ok = window.confirm(`Take back the ${monthLabel(month)} salary payments of ${lockedCount} employee${lockedCount === 1 ? '' : 's'}?\n\n`
+      + 'Their attendance opens for editing and the salaries are worked out again from it. Pay them again under Salary processing once the '
+      + 'attendance is right. Advance deductions taken from these salaries go back on the advances.');
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await hrApi.undoSalaryMonth(month);
+      await load(month);
+      flash('g', `${monthLabel(month)} is open for editing again — ${lockedCount} payment${lockedCount === 1 ? '' : 's'} taken back. Pay the salaries again under Salary processing once the attendance is right.`);
+    } catch (e) { flash('r', err(e)); } finally { setBusy(false); }
+  }
+  async function reopenOne(r) {
+    if (!window.confirm(`Take back ${r.fullName}'s ${monthLabel(month)} salary payment so the attendance can be changed? Pay it again under Salary processing afterwards.`)) return;
+    setBusy(true);
+    try {
+      await hrApi.undoSalary(month, r.employeeId);
+      await load(month);
+      flash('g', `${r.fullName}'s attendance is open again — pay the salary again under Salary processing once it is right.`);
+    } catch (e) { flash('r', err(e)); } finally { setBusy(false); }
+  }
+  const undoOneBtn = (r) => (
+    <button className="btn btn-s" disabled={busy} onClick={() => reopenOne(r)} aria-label={`Undo ${r.fullName}'s payment`}>🔓 Undo the payment to edit</button>
+  );
   const allTotals = rows.reduce((t, r) => {
     const x = rowTotals(r, days, edits);
     t.unmarked += x.unmarked; t.paid += x.paidDays; return t;
@@ -271,6 +299,15 @@ export default function Attendance() {
       </div>
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
       {loadErr && <div className="al al-r">Could not load: {loadErr}</div>}
+      {lockedCount > 0 && (
+        <div className="al al-y" role="note" aria-label="Paid month" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minWidth: 260 }}>
+            🔒 The {monthLabel(month)} salary is marked paid for <b>{lockedCount}</b> of {allRows.length} employee{allRows.length === 1 ? '' : 's'}, so
+            their attendance is locked. To correct it, take the payments back — the salaries are worked out again and paid again under Salary processing.
+          </span>
+          <button className="btn btn-s" disabled={busy} onClick={reopenMonth}>🔓 Reopen {monthLabel(month)} for editing</button>
+        </div>
+      )}
 
       <div className="att-bar" aria-live="polite">
         {sel && selRow && selVal ? (
@@ -279,10 +316,13 @@ export default function Attendance() {
             {multiLeave ? (
               <>
                 <span style={{ color: 'var(--i2)' }}>{selSrv.leave} booked {fmtShort(selSrv.leaveFrom)} – {fmtShort(selSrv.leaveTo)} — change the leave on Leave details.</span>
-                {selRow.locked ? <span style={{ color: 'var(--i2)' }}>🔒 paid</span> : canteenBox}
+                {selRow.locked ? <><span style={{ color: 'var(--i2)' }}>🔒 paid</span>{undoOneBtn(selRow)}</> : canteenBox}
               </>
             ) : selRow.locked ? (
-              <span style={{ color: 'var(--i2)' }}>🔒 Salary for {monthLabel(month)} is paid — undo the payment under Salary processing to change the attendance.</span>
+              <>
+                <span style={{ color: 'var(--i2)' }}>🔒 Salary for {monthLabel(month)} is paid, so this attendance is locked.</span>
+                {undoOneBtn(selRow)}
+              </>
             ) : (
               <>
                 <div className="att-seg" role="group" aria-label="Attendance mark">
@@ -320,7 +360,7 @@ export default function Attendance() {
             <button className="btn btn-s" disabled={actRow.locked} onClick={() => markUnmarkedPresent(actRow.employeeId)}>✓ Unmarked working days present</button>
             <button className="btn btn-s" disabled={actRow.locked} onClick={() => canteenOnPresentDays(actRow.employeeId, true)}>🍽 Canteen on every present day</button>
             <button className="btn btn-s" disabled={actRow.locked} onClick={() => canteenOnPresentDays(actRow.employeeId, false)}>No canteen this month</button>
-            {actRow.locked && <span style={{ fontSize: 12, color: 'var(--i2)' }}>🔒 paid</span>}
+            {actRow.locked && <><span style={{ fontSize: 12, color: 'var(--i2)' }}>🔒 paid</span>{undoOneBtn(actRow)}</>}
           </>
         ) : (
           <div className="att-legend">
