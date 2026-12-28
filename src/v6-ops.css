@@ -74,13 +74,19 @@
 .v6-paper th,.v6-paper td{border:1px solid #9aa7b5;padding:3px 5px;text-align:left}
 .v6-paper .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
 .v6-paper .sign div{border-top:1px solid #111;padding-top:4px;font-size:10px}
+.v6-print-area{display:none}
 @media print{
-  /* only for V6 documents — not while an invoice (.printing) or roll stickers print */
-  body:not(.bf-printing-stickers):not(.printing) *{visibility:hidden}
-  .v6-print-area,.v6-print-area *{visibility:visible}
-  .v6-print-area{position:absolute;left:0;top:0;width:100%}
-  .v6-paper{border:none;max-width:none}
-  @page{size:A4 landscape;margin:10mm}
+  /* An Operations document prints alone (PrintArea puts it directly under body); invoices, stickers and every other print are left as they are */
+  body:has(> .v6-print-area) > :not(.v6-print-area){display:none!important}
+  .v6-print-area{display:block}
+  .v6-print-area .v6-paper{border:none;max-width:none;padding:0 1px;font-size:10px}
+  .v6-print-area .dpr-paper .metas{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .v6-print-area .v6-paper .banner{padding-bottom:4px;margin-bottom:6px}
+  .v6-print-area .v6-paper .metas{gap:2px 10px;margin-bottom:6px}
+  .v6-print-area .v6-paper .sec{padding:2px 5px;margin:6px 0 3px;break-after:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .v6-print-area .v6-paper th,.v6-print-area .v6-paper td{border:1px solid #6b7785!important;padding:2px 4px!important;font-size:9px!important;line-height:1.25;letter-spacing:0;height:15px;position:static;background:none;color:#111}
+  .v6-print-area .v6-paper tr{break-inside:avoid}
+  .v6-print-area .v6-paper .sign{break-inside:avoid;margin-top:12px}
 }
 
 /* 15.12: the JSS spec form on JSS Master — four columns when the panel has room, fewer when it is narrow (a laptop, or the register beside it) */

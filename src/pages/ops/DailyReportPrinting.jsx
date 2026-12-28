@@ -3,6 +3,7 @@
 // fills it in and submits it; someone else checks it and someone else again approves it.
 // Every total (input, output, wastage, balance, defective rolls, downtime, power) is
 // worked out — on screen as you type, and again by the server, which is what is kept.
+import PrintArea from './PrintArea.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { V2Panel } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
@@ -320,7 +321,7 @@ function ReportEditor({ id, codes, onChanged, onDeleted }) {
         onConfirm={async () => { if (await act.run(() => v6.deleteDailyReport(id), 'Draft deleted.')) { setDel(false); onDeleted(); } }}>
         <p>The draft for {r.reportDate} shift {r.shift} and everything entered in it is deleted.</p>
       </Confirm>
-      {printing && <div className="v6-print-area"><DprPaper r={r} codes={codes} /></div>}
+      {printing && <PrintArea><DprPaper r={r} codes={codes} /></PrintArea>}
     </>
   );
 }
@@ -366,15 +367,15 @@ export function DprPaper({ r, codes }) {
       <div className="dpr-paper-grid">
         <div><div className="sec">Wastage</div>
           <table><tbody>{Object.entries(W).map(([k, l]) => <tr key={k}><td>{l}</td><td>{(r.wastage || {})[k] || ''}</td></tr>)}
-            <tr><th>Total</th><th>{num(t.wastageKg, 3)}</th></tr></tbody></table></div>
+            <tr><th>Total</th><th>{num(t.wastageKg, 3)}</th></tr></tbody></table>
+          <div className="sec">Team</div>
+          <table><tbody>{rowsOf(r.team || [], 5).map((x, i) => <tr key={i}><td>{i + 1}</td><td>{x ? `${x.name}${x.role ? ` (${x.role})` : ''}` : ''}</td></tr>)}</tbody></table></div>
         <div><div className="sec">Down time analysis (min)</div>
           <table><tbody>{Object.entries(D).map(([k, l]) => <tr key={k}><td>{k}. {l}</td><td>{dt[k] || ''}</td></tr>)}
             <tr><th>Total downtime</th><th>{t.downtimeMin}</th></tr></tbody></table></div>
         <div><div className="sec">Colour / anilox / viscosity</div>
           <table><thead><tr><th>St.</th><th>Colour</th><th>Anilox</th><th>Viscosity</th></tr></thead>
             <tbody>{(r.inks || []).map((x, i) => <tr key={i}><td>{x.station}</td><td>{x.color}</td><td>{x.anilox}</td><td>{x.viscosity}</td></tr>)}</tbody></table>
-          <div className="sec">Team</div>
-          <table><tbody>{rowsOf(r.team || [], 5).map((x, i) => <tr key={i}><td>{i + 1}</td><td>{x ? `${x.name}${x.role ? ` (${x.role})` : ''}` : ''}</td></tr>)}</tbody></table>
           <div className="sec">Flags</div>
           <div>{Object.entries(FL).map(([k, l]) => `${k} - ${l}`).join(' · ')}</div></div>
       </div>

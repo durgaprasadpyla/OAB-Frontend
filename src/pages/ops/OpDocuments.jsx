@@ -3,6 +3,7 @@
 // targets — the operator never picks another job or quantity. The layout follows the
 // machine's template: CI Flexo (8 stations), Miyakoshi offset (6 stations, 19 ink keys),
 // Thallo offset (offset + flexo, 28 ink keys), MAP, pouching or the generic sheet.
+import PrintArea from './PrintArea.jsx';
 import { useEffect, useState } from 'react';
 import { V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { v6, prodLabel, useLoad, num, hhmm, usePerms } from '../../lib/v6.js';
@@ -23,7 +24,7 @@ export default function OpDocuments({ id, doc, onChanged }) {
         {doc === 'MDS' && <MdsView d={d} onPrint={() => setPrinting(true)} />}
         {doc === 'DPR' && <DprView d={d} onPrint={() => setPrinting(true)} onSaved={() => { st.reload(); onChanged(); }} />}
         {doc === 'TRAVEL' && <TravelView d={d} onPrint={() => setPrinting(true)} onSaved={st.reload} />}
-        {printing && <div className="v6-print-area"><Paper d={d} doc={doc} /></div>}
+        {printing && <PrintArea><Paper d={d} doc={doc} /></PrintArea>}
       </>)}
     </Loading>
   );
