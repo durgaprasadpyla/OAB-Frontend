@@ -1,5 +1,5 @@
 // Client route-flow note (21.12): the output of every operation is an item of its own —
-// <JSS>/<route option> (A1048/1A, A1048/5A …), and <JSS>/FG after the last operation. When a
+// <JSS>/<route option> (A31048/3A, A31048/5A …), and <JSS>/FG after the last operation. When a
 // QC-cleared production order completes, the accepted quantity becomes output rolls of that
 // item; set-up, wastage and what QC did not accept go to the waste item <JSS>/<option>-WS.
 //

@@ -6,6 +6,8 @@ import { bomUOM } from '../lib/bom.js';
 import { calcMetres, calcKg } from '../lib/calc.js';
 import { groupOptions, specGroup } from '../lib/master.js';
 import SpecReference from './SpecReference.jsx';
+import ItemFlowNote from './ItemFlowNote.jsx';
+import { boughtItems } from '../lib/productionItems.js';
 
 // QC JSS planning (Stage 3): pick a JSS spec — its Dispatch Form comes FROM the
 // JSS itself (Issues 1.0 #1, no manual dropdown), which reveals the form's routes
@@ -60,7 +62,8 @@ export default function JssPlanningPanel() {
           masterApi.listDepartments(), masterApi.listMachines(), masterApi.listDispatchTypes(),
           masterApi.listRoutes(), masterApi.listItems(),
         ]);
-        setMaster({ departments, machines, dispatchTypes, routes, items });
+        // the output of an operation is taken automatically by the next one — it is not a BOM choice
+        setMaster({ departments, machines, dispatchTypes, routes, items: boughtItems(items) });
       } catch (e) { setErr(e.message || 'Failed to load master data'); }
     })();
   }, []);
@@ -635,6 +638,9 @@ export default function JssPlanningPanel() {
                       <span className="tag tgr" style={{ marginLeft: 6 }}>{deptItems.length} item(s) tagged</span></div>
                     <button className="btn btn-s" onClick={() => addLine(d.departmentId, d.seq)}>＋ Add item</button>
                   </div>
+                  {/* Client note 28.12: what this operation takes from the one before it. Filled in by
+                      the system — it is not a line of the BOM and is not saved with it. */}
+                  <ItemFlowNote inputs={d.inputItems} output={d.outputItem} />
                   {deptLines.length === 0 ? <div className="al al-y">No items for this department.</div> : (
                     <div className="tw">
                       {/* Issues 3.0: every department is its own table, and under the

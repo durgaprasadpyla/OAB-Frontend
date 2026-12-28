@@ -7,3 +7,8 @@
 .spec-ref-table{border-collapse:collapse;font-size:12.5px;margin:6px 0;background:var(--wh)}
 .spec-ref-table th,.spec-ref-table td{border:1px solid var(--bd);padding:4px 10px;text-align:left}
 .spec-ref-table th{background:var(--gl);font-weight:600}
+
+/* Client note 28.12: "From previous operation A31048/3A → makes A31048/5A" on the BOM */
+.item-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px;padding:7px 10px;border:1px solid var(--bd,#d9e2dc);border-radius:8px;background:var(--bg);font-size:12px;color:var(--i2)}
+.item-flow-code{font-family:monospace;font-weight:700;color:var(--blu);white-space:nowrap}
+.item-flow-code.out{color:var(--g)}

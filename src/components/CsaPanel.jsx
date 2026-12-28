@@ -7,6 +7,7 @@ import { platesTotal } from '../lib/sales.js';
 import { ddList } from '../lib/dropdowns.js';
 import { materialOptions, specialtyOptions, micronChoices, micronChoiceHint } from '../lib/jssSpec.js';
 import { useApi } from '../lib/useApi.js';
+import { boughtItems } from '../lib/productionItems.js';
 
 /** ¶6: Substrate 1 / 2 / 3 read as what they are. */
 const SUBSTRATE_LABELS = ['Primary', 'Secondary', 'Third'];
@@ -87,7 +88,7 @@ function QcCsa({ onConvertToJss }) {
   // The Item Master backs the substrate dropdowns (¶5) — the same list the JSS is
   // built from, so a CSA and the spec it becomes name the same film.
   const itemsApi = useApi('/api/master/items');
-  const items = useMemo(() => (Array.isArray(itemsApi.data) ? itemsApi.data : []), [itemsApi.data]);
+  const items = useMemo(() => boughtItems(itemsApi.data), [itemsApi.data]);
   // Issues 26.10: the printing / lamination machines the Specifications sheet offers
   const machinesApi = useApi('/api/master/machines');
   const machines = useMemo(() => (Array.isArray(machinesApi.data) ? machinesApi.data : []), [machinesApi.data]);

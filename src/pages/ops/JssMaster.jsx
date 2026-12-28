@@ -10,6 +10,7 @@ import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
 import JssSpecEditor, { JSS_WRITERS } from './JssSpecEditor.jsx';
 import SpecReference from '../../components/SpecReference.jsx';
+import { withFlowRows } from '../../lib/bomFlow.js';
 
 const TABS = ['SPEC', 'ROUTE', 'BOM', 'MDS'];
 const APPROVE_PERM = { SPEC: 'JSS_APPROVE_SPEC', ROUTE: 'JSS_APPROVE_ROUTE', BOM: 'JSS_APPROVE_BOM', MDS: 'JSS_APPROVE_MDS' };
@@ -166,7 +167,7 @@ function JssDetail({ spec, startTab, perms, me, canWrite, onChanged, onFlash }) 
                 onSaved={(code, text) => { setEditing(false); onFlash({ text }); st.reload(); onChanged(); }} />
             </>) : <SpecTab spec={d.working.SPEC} />)}
             {tab === 'ROUTE' && <RouteTab route={d.working.ROUTE} />}
-            {tab === 'BOM' && <BomTab spec={spec} specRow={d.working.SPEC} bom={d.working.BOM} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
+            {tab === 'BOM' && <BomTab spec={spec} specRow={d.working.SPEC} bom={d.working.BOM} flow={d.itemFlow} route={d.working.ROUTE} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
             {tab === 'MDS' && <MdsTab spec={spec} canEdit={can('JSS_PREPARE')} onSaved={st.reload} />}
           </div>
         </V2Panel>
@@ -239,7 +240,7 @@ function RouteTab({ route }) {
 
 const RULES = ['', 'WHOLE_ROLL', 'PER_UNIT', 'PER_METRE', 'AS_ISSUED'];
 
-function BomTab({ spec, specRow, bom, route, canEdit, onSaved }) {
+function BomTab({ spec, specRow, bom, flow, route, canEdit, onSaved }) {
   const [edit, setEdit] = useState(null);
   const act = useAction();
   const key = (l) => `${l.departmentId}|${l.stageSeq ?? ''}|${l.itemId}`;
@@ -278,8 +279,11 @@ function BomTab({ spec, specRow, bom, route, canEdit, onSaved }) {
     {canEdit && (bom && bom.lines && bom.lines.length > 0) && <div className="v6-row" style={{ justifyContent: 'flex-end' }}>
       <button className="btn btn-s" onClick={() => setEdit(Object.fromEntries(bom.lines.map((l) => [key(l), { conversionFactor: l.conversionFactor ?? '', conversionUom: l.conversionUom ?? '', consumptionRule: l.consumptionRule ?? '', outputToStageSeq: l.outputToStageSeq ?? '' }])))}>✎ Edit conversion & consumption rules</button></div>}
     <p className="v6-muted">Quantities per {num(bom && bom.baseQty)} {(bom && bom.baseUom) || 'units'} of output, by route operation.</p>
-    <Table rows={(bom && bom.lines) || []} empty="No BOM lines. QC maintains them in the JSS editor (Route and BOM)." cols={[
-      { label: 'Operation', render: (l) => `${l.stageSeq ?? ''} ${l.departmentName}` }, { label: 'Item', key: 'itemCode' }, { label: 'Material', key: 'itemName' },
+    {/* Client note 28.12: each operation also takes the item the operation before it made. */}
+    <Table rows={withFlowRows(bom && bom.lines, route && route.stages, flow)} empty="No BOM lines. QC maintains them in the JSS editor (Route and BOM)." cols={[
+      { label: 'Operation', render: (l) => <>{l.stageSeq ?? ''} {l.departmentName}{l.makes && <div className="v6-muted">makes <b>{l.makes}</b></div>}</> },
+      { label: 'Item', render: (l) => (l.fromPrevious ? <b className="item-flow-code">{l.itemCode}</b> : l.itemCode) },
+      { label: 'Material', render: (l) => (l.fromPrevious ? <span className="v6-muted">Output of the previous operation (automatic)</span> : (l.itemName ?? '—')) },
       { label: 'Qty per base', key: 'qtyPerBase' }, { label: 'UOM', key: 'uom' },
       { label: 'Approved conversion', render: (l) => l.conversionFactor ? `${l.conversionFactor} ${l.conversionUom || ''}` : '—' },
       { label: 'Consumption rule', render: (l) => l.consumptionRule ? l.consumptionRule.replace('_', ' ').toLowerCase() : '—' },

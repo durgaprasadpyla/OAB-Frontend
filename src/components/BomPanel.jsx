@@ -4,6 +4,7 @@ import { useAuth } from '../auth.jsx';
 import { masterApi, bomApi } from '../api.js';
 import { inr, fmtDate } from '../lib/format.js';
 import { num } from '../lib/calc.js';
+import { boughtItems } from '../lib/productionItems.js';
 import { bomUOM, hasBOM, bomSaveSpec, bomMaterialForSO, plannedBomMap } from '../lib/bom.js';
 import { specGroup } from '../lib/master.js';
 import { uniqueSpecs } from '../lib/specs.js';
@@ -77,7 +78,7 @@ export default function BomPanel() {
     if (!purchaseEmpty) return undefined;
     let live = true;
     masterApi.listItems()
-      .then((r) => { if (live && Array.isArray(r)) setMasterItems(r); })
+      .then((r) => { if (live && Array.isArray(r)) setMasterItems(boughtItems(r)); })
       .catch(() => { /* master unreachable — dropdowns stay free-text */ });
     return () => { live = false; };
   }, [purchaseEmpty]);

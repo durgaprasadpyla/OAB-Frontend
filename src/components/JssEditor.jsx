@@ -5,6 +5,7 @@ import { ordersApi } from '../api.js';
 import { useApi } from '../lib/useApi.js';
 import { pouchWeightJSS } from '../lib/calc.js';
 import { specGroup } from '../lib/master.js';
+import { boughtItems } from '../lib/productionItems.js';
 import { exportAOA, readSheetAOA } from '../lib/xlsx.js';
 import SpecFields from './SpecFields.jsx';
 import { layersOfSpec, layerCountFor, materialOptions } from '../lib/jssSpec.js';
@@ -85,7 +86,7 @@ export default function JssEditor() {
   // The Item Master, read once here and handed to the form — the progress count
   // below needs it too, and one read serves both.
   const master = useApi('/api/master/items');
-  const items = useMemo(() => (Array.isArray(master.data) ? master.data : []), [master.data]);
+  const items = useMemo(() => boughtItems(master.data), [master.data]);
   const materials = useMemo(() => new Set(materialOptions(items).map(specKey)), [items]);
   // Issues 26.10: the machines the Specifications sheet offers
   const machinesApi = useApi('/api/master/machines');

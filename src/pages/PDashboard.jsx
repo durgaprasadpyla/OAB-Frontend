@@ -14,6 +14,7 @@ import PurchaseOrderModal from '../components/PurchaseOrderDoc.jsx';
 import PoLineFilters, { useItemMaster } from '../components/PoLineFilters.jsx';
 import { EMPTY_PO_FILTERS, filterPoLines, flattenPoLines, groupByPo, isOpenPo, poLineContext, poLineOptions, poStatus } from '../lib/poLines.js';
 import { OnHand } from './Stores.jsx';
+import { jssOfItem, producedItems } from '../lib/productionItems.js';
 import { linkedByHand, setLink, specialtiesFor, usedUnder } from '../lib/specialtyLinks.js';
 
 // Native port of the legacy Purchase Admin ("P Dashboard") — a tabbed admin page
@@ -971,6 +972,8 @@ function ItemMaster() {
   // blank pick it up from there by item code. Saving persists the auto-filled
   // values into the blob; manual choices are never overwritten.
   const [masterDept, setMasterDept] = useState({});
+  // Items made in production (A31048/3A, A31048/FG …): listed below, never saved into the purchase list.
+  const [made, setMade] = useState([]);
   useEffect(() => {
     let live = true;
     masterApi.listItems().then((items) => {
@@ -978,6 +981,7 @@ function ItemMaster() {
       const map = {};
       items.forEach((it) => { const c = String(it.code || '').trim(); if (c && it.departmentName) map[c] = it.departmentName; });
       setMasterDept(map);
+      setMade(producedItems(items));
       setExtra((rs) => rs.map((r) => {
         if (String(r.department || '').trim()) return r;
         const d = map[String(r.itemCode || '').trim()];
@@ -1280,6 +1284,7 @@ function ItemMaster() {
   const match = (vals) => !q || vals.some((v) => String(v || '').toLowerCase().includes(q.toLowerCase()));
   const typeMatch = (r) => (!matF || String(r.materialType || '').trim() === matF) && (!subF || String(r.subGroup || '').trim() === subF);
   const extraRows = extra.map((r, i) => ({ r, i })).filter(({ r }) => typeMatch(r) && match([r.itemCode, r.specificMaterial, r.materialType, r.subGroup, r.specialty, r.department, r.microns, r.widthMm]));
+  const madeRows = made.filter((it) => !matF && !subF && match([it.code, it.name, it.materialType, it.uom]));
   const aslRows = aslItems.filter((m) => typeMatch(m.ref) && match([m.code, m.ref.specificMaterial, m.ref.materialType, m.ref.subGroup, m.ref.specialty, m.ref.department, m.ref.microns]));
 
   return (
@@ -1464,6 +1469,27 @@ function ItemMaster() {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="card" aria-label="Items made in production">
+        <div className="ctitle">Items made in production <span className="tag tgr">{made.length}</span></div>
+        <div className="pg-sub" style={{ marginTop: 0 }}>Read-only — the system creates these when production is planned. They are not bought, so they have no supplier and never appear in purchase orders or a GRN.</div>
+        <div className="tw sy" style={{ maxHeight: 340 }}>
+          <table>
+            <thead><tr><th>Code</th><th>JSS</th><th>Description</th><th>Type</th><th>UOM</th><th>Made by</th></tr></thead>
+            <tbody>
+              {madeRows.length === 0 ? <tr><td colSpan={6} style={emptyTd}>{made.length ? 'No production items match.' : 'None yet — they appear when the first production order is planned in Operations.'}</td></tr> : madeRows.map((it) => (
+                <tr key={it.code}>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--blu)', whiteSpace: 'nowrap' }}>{it.code}</td>
+                  <td>{jssOfItem(it.code) || '-'}</td>
+                  <td style={{ fontSize: 12 }}>{it.name || '-'}</td>
+                  <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{it.materialType || '-'}</td>
+                  <td>{it.uom || '-'}</td>
+                  <td><span className="tag tb">Production output</span></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

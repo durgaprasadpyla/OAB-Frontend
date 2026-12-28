@@ -11,6 +11,7 @@ import { StoresIndents } from '../components/IndentPanel.jsx';
 import StockReconciliation from '../components/StockReconciliation.jsx';
 import StockMovementReport from '../components/StockMovementReport.jsx';
 import { storesApi, masterApi, planningApi } from '../api.js';
+import { boughtItems } from '../lib/productionItems.js';
 import { inr, today } from '../lib/format.js';
 import { exportSheets } from '../lib/xlsx.js';
 import { parseWidthMm, itemWidthMm, unitWidthMm } from '../lib/itemWidth.js';
@@ -1068,7 +1069,7 @@ function Grn({ flash }) {
   const load = useCallback(async () => {
     try {
       const [its, gs] = await Promise.all([masterApi.listItems(), storesApi.grns()]);
-      setItems(its || []); setGrns(gs || []);
+      setItems(boughtItems(its)); setGrns(gs || []);   // nothing the plant makes is received on a GRN
       // §13: put-away racks come from the Super Admin's list, not free text.
       try { setLocations(await storesApi.locations() || []); } catch { /* not provisioned yet — the box stays a text field */ }
       try { setNextCodes(((await storesApi.nextCodes(40)) || {}).codes || []); } catch { setNextCodes([]); }

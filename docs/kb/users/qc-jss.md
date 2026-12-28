@@ -423,6 +423,9 @@ workspace, which shows only the pages your login is allowed to see:
     job's specification — substrates, material, speciality, micron, film width and GSM — so the BOM
     can be entered without opening another screen. Nothing is filled into the BOM from it; every
     BOM line is entered by hand.
+    The item each operation takes from the operation before it (for example A31048/3A under
+    operation 5A) and the item it makes are shown by the system from the route, here and under each
+    department in **Route and BOM**. They are not typed, saved or approved as BOM lines.
   - **Machine Data Sheet (Tab 4)** is each machine's setting sheet for the job — film and roll
     width, print repeat, tensions, solvent ratios, temperatures and, for printing, ink / anilox /
     viscosity per station. It is printed on the production order's job card. It does not hold
