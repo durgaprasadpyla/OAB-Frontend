@@ -427,6 +427,17 @@ const ASL_ITEM_COLS = [
   { k: 'basicPrice', label: 'Basic Price', w: 90, numeric: true }, { k: 'moq', label: 'MOQ', w: 80 }, { k: 'leadTime', label: 'Lead Time', w: 90 },
 ];
 const GKEY = (r) => r.company || '(unnamed supplier)';
+// 28.12: one item is linked to one supplier ONCE. Case and stray spaces do not make
+// a second item or a second supplier; a row without a code is not a link yet.
+const aslLinkKey = (r) => {
+  const code = String((r && r.itemCode) || '').trim().toLowerCase();
+  return code ? JSON.stringify([GKEY(r).trim().toLowerCase(), code]) : '';
+};
+const aslLinkCounts = (rows) => {
+  const n = new Map();
+  rows.forEach((r) => { const k = aslLinkKey(r); if (k) n.set(k, (n.get(k) || 0) + 1); });
+  return n;
+};
 // Item-level fields on an ASL row (identity + commercials). Blanking these — instead of
 // dropping the row — is how a supplier survives losing its last item: the group, its
 // details and its certifications all live on the rows themselves.
@@ -545,6 +556,19 @@ function ASLEditor({ onDirty } = {}) {
     }));
   }
 
+  // 28.12: the same item twice under one supplier. Every such row is marked, but only
+  // a duplicate that is NEW since the last save stops saving — one stored before this
+  // rule must not lock the whole list; it stays marked until somebody removes it.
+  const linkCounts = useMemo(() => aslLinkCounts(rows), [rows]);
+  const isDuplicate = (r) => (linkCounts.get(aslLinkKey(r)) || 0) > 1;
+  function refuseDuplicates() {
+    const stored = aslLinkCounts(arr(purchase.asl));
+    const bad = rows.find((r) => isDuplicate(r) && linkCounts.get(aslLinkKey(r)) > (stored.get(aslLinkKey(r)) || 0));
+    if (!bad) return false;
+    flash('r', `Not saved — item ${String(bad.itemCode).trim()} is already linked to ${GKEY(bad)}. Remove the duplicate line or change its item code.`);
+    return true;
+  }
+
   const rowMatches = (r) => {
     if (statFil && (r.status || 'Active') !== statFil) return false;
     if (!q) return true;
@@ -561,8 +585,12 @@ function ASLEditor({ onDirty } = {}) {
       row.company = first.company || '';
       ASL_SUP_FIELDS.forEach((f) => { row[f] = first[f] || ''; });
       // The blank row goes on TOP of the supplier's list — entry happens at eye
-      // level instead of below a long item table.
-      return at >= 0 ? [...rs.slice(0, at), row, ...rs.slice(at)] : [...rs, row];
+      // level instead of below a long item table. Certifications are read off the
+      // group's first row, so they move up with it.
+      if (at < 0) return [...rs, row];
+      if (Array.isArray(first.certs)) row.certs = first.certs;
+      const { certs: _moved, ...rest } = first;
+      return [...rs.slice(0, at), row, rest, ...rs.slice(at + 1)];
     });
   }
   function removeRow(idx) {
@@ -601,6 +629,7 @@ function ASLEditor({ onDirty } = {}) {
   }
 
   async function saveAll() {
+    if (refuseDuplicates()) return;
     setBusy(true);
     try {
       await persist(rows);
@@ -626,6 +655,7 @@ function ASLEditor({ onDirty } = {}) {
     const name = String(newSup.company || '').trim();
     if (!name) { flash('r', 'Company name is required.'); return; }
     if (groups.some((g) => g.company.toLowerCase() === name.toLowerCase())) { flash('r', `"${name}" already exists — add items to it instead.`); return; }
+    if (refuseDuplicates()) return;
     const row = blankSupplier();
     row.company = name;
     ASL_SUP_FIELDS.forEach((f) => { row[f] = String(newSup[f] || '').trim(); });
@@ -654,6 +684,7 @@ function ASLEditor({ onDirty } = {}) {
   // ── Certifications (stored on the group's first row) ──
   const certsFor = (company) => { const r = rows.find((x) => GKEY(x) === company); return r && Array.isArray(r.certs) ? r.certs : []; };
   async function addCerts(company, fileList) {
+    if (refuseDuplicates()) return;   // attaching saves the whole list
     const { docs, errors } = await readAttachments(fileList);
     if (errors.length) flash('r', errors.join(' '));
     if (!docs.length) return;
@@ -665,6 +696,7 @@ function ASLEditor({ onDirty } = {}) {
     catch (e) { flash('r', 'Save failed: ' + e.message); }
   }
   async function deleteCert(company, ci) {
+    if (refuseDuplicates()) return;
     const idx = rows.findIndex((r) => GKEY(r) === company);
     if (idx < 0) return;
     const cur = arr(rows[idx].certs);
@@ -683,9 +715,13 @@ function ASLEditor({ onDirty } = {}) {
     c.k === 'itemCode' ? (
       // Dropdown of known codes; picking (or typing) an existing one pulls the
       // item's identity into the row automatically.
-      <input list="asl-item-codes" value={r.itemCode ?? ''} placeholder="type to search…"
-        aria-label={`Item code row ${idx + 1}`}
-        onChange={(e) => setItemCode(idx, e.target.value)} style={{ minWidth: c.w }} />
+      <>
+        <input type="text" list="asl-item-codes" value={r.itemCode ?? ''} placeholder="type to search…"
+          aria-label={`Item code row ${idx + 1}`} aria-invalid={isDuplicate(r) || undefined}
+          onChange={(e) => setItemCode(idx, e.target.value)}
+          style={{ minWidth: c.w, ...(isDuplicate(r) ? { borderColor: 'var(--red)' } : null) }} />
+        {isDuplicate(r) && <div role="alert" style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--red)', marginTop: 2 }}>Already linked to this supplier</div>}
+      </>
     ) : ASL_EDITABLE.has(c.k) ? (
       <input type={c.numeric ? 'number' : 'text'} step={c.numeric ? '0.01' : undefined} value={r[c.k] ?? ''}
         onChange={(e) => setItemCell(idx, c.k, e.target.value)} style={{ minWidth: c.w, ...(c.numeric ? rt : null) }} />
@@ -822,6 +858,13 @@ function ASLEditor({ onDirty } = {}) {
               </div>
             )}
 
+            {/* 28.12: above the table — the new line lands on top, so the button is there too. */}
+            {open && (
+              <div style={{ padding: '7px 12px', borderTop: '1px solid var(--bd)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <button className="btn btn-s" onClick={() => addItemToGroup(g.company)}>＋ Add Item</button>
+                <span className="pg-sub" style={{ margin: 0 }}>Type a known Item Code to pick it from the dropdown — the row fills itself. The item's identity is edited only in the Item Master tab.</span>
+              </div>
+            )}
             {open && (
               <div className="tw" style={{ overflowX: 'auto' }}>
                 <table style={{ minWidth: 900 }}>
@@ -849,10 +892,6 @@ function ASLEditor({ onDirty } = {}) {
                         </tr>
                       );
                     })}
-                    <tr><td colSpan={ASL_ITEM_COLS.length + 2} style={{ padding: 6 }}>
-                      <button className="btn btn-s" onClick={() => addItemToGroup(g.company)}>＋ Add Item</button>
-                      <span className="pg-sub" style={{ margin: '0 0 0 10px', display: 'inline' }}>Type a known Item Code to pick it from the dropdown — the row fills itself. The item's identity is edited only in the Item Master tab.</span>
-                    </td></tr>
                   </tbody>
                 </table>
               </div>

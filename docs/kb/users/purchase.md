@@ -167,10 +167,15 @@ The **Approved Supplier List** groups items under each supplier.
 
 **Add items to a supplier**
 
-1. Click **＋ Add Item** under the supplier.
+1. Click **＋ Add Item** at the top of the supplier's item list. The new line opens right below it.
 2. Type a known **Item Code** and pick it from the dropdown — the row fills itself. The item's
    identity (description, material type…) is **edited only in the Item Master tab**.
 3. Enter the supplier-specific **Basic Price**, **MOQ** and **Lead Time**.
+
+An item can be linked to the same supplier **only once**. A repeated code is marked *"Already linked
+to this supplier"* and the list is not saved until you remove the line or change its code. Duplicates
+saved before this rule are marked too, but do not stop you saving — remove the extra line with **✕**.
+The same item can still be linked to other suppliers.
 
 **Other actions**: **✎ Details** edits the supplier's details; **📎 Certifications / Documents**
 attaches images or PDFs; **🗑 Delete** removes the supplier and all its item rows; **✕** removes one
