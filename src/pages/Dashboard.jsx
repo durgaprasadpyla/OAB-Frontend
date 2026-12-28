@@ -52,6 +52,7 @@ const TABS = [
   { k: 'leads', label: '🌱 Leads' },
   { k: 'kam', label: '🎯 Customer KAM & Targets' },
   { k: 'users', label: '👤 Users & Access' },
+  // HR-SALARIES (Dec 2026): the Employees scores moved to the HR Dashboard header tab.
   { k: 'dropdowns', label: '🧩 Drop-down selections' },
   { k: 'master', label: '🗂 Machines' },
   { k: 'routes', label: '🛣 Routes' },

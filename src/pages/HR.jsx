@@ -1,8 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { hrApi } from '../api.js';
+import { useEffect, useMemo, useState } from 'react';
+import { hrApi, tasksApi } from '../api.js';
 import { fmtDate, today, inr } from '../lib/format.js';
-import { exportAOA } from '../lib/xlsx.js';
 import { readAttachment, viewAttachment } from '../lib/attach.js';
+import { useHr, Problem, Field, Select, err, num, nn, ovlStyle, sheetStyle, experienceText } from './hr/ui.jsx';
+
+export { experienceText };
+import { useAuth } from '../auth.jsx';
+import { EquipmentFields, AccessFields, TaskLogin, GoalEligibility, hrmsBody } from './hr/EmployeeHrms.jsx';
+import { CompOffSection } from './hr/CompOffs.jsx';
+import LeaveDetails from './hr/LeaveDetails.jsx';
+import HrTasks from './hr/HrTasks.jsx';
+import ExitChecklist, { ClearanceButton } from './hr/ExitChecklist.jsx';
+import Attendance from './hr/Attendance.jsx';
+import SalaryProcessing from './hr/SalaryProcessing.jsx';
+import SalarySlips from './hr/SalarySlips.jsx';
+import Statutory from './hr/Statutory.jsx';
+import LeaveAdditions from './hr/LeaveAdditions.jsx';
+import EmployeesScores from '../components/EmployeesScores.jsx';
+import { salaryComponents, upcomingNudges } from './hr/pay.js';
 
 // Human Resources workspace — the six tabs of the "HR MODULE" brief (2026-09).
 //
@@ -29,21 +44,47 @@ import { readAttachment, viewAttachment } from '../lib/attach.js';
 const TABS = [
   { k: 'overview', label: '📊 Overview' },
   { k: 'employees', label: '👥 Employee details' },
-  { k: 'salaries', label: '💰 Salary & advances' },
+  // HR-SALARIES (Dec 2026): the attendance grid, the month's salaries worked out from it,
+  // the pay slips and the PF / ESI / PT owed to the authorities.
+  { k: 'attendance', label: '🗓 Attendance' },
+  { k: 'salaries', label: '💰 Salary processing' },
+  { k: 'slips', label: '🧾 Salary slips' },
+  { k: 'statutory', label: '🏛 HR Statutory Compliances' },
   { k: 'increments', label: '📈 Increments & Bonus' },
   { k: 'leave', label: '🌴 Leave details' },
+  // HRMS (Dec 2026): checklist tasks — what, who, how, when.
+  { k: 'tasks', label: '✅ Tasks' },
   { k: 'admin', label: '🛠 Admin details' },
 ];
+// "Let us not have the Employees tab in the dashboard of Super Admin … we can have it as
+// the HR Dashboard in the top header." The scores now sit here, for the Super Admin only.
+const SA_TABS = [{ k: 'scores', label: '🎯 Employee scores' }];
 
-const EMPTY_SALARY = { ctc: '', monthlyCash: '', apb: '', apbPayoutCount: '1', apbMonth1: '', apbMonth2: '', esi: '', pf: '', pt: '', insurance: '', takeHome: '' };
+// HR-SALARIES: the salary is keyed in as the actual gross (+ special allowance); basic,
+// HRA, conveyance, medical and other are worked out from it, as in the payroll sheet.
+const EMPTY_SALARY = { gross: '', special: '', monthlyCash: '', apb: '', apbPayoutCount: '1', apbMonth1: '', apbMonth2: '' };
+// Pay details kept on the employee: hired hours a day, PF / ESI numbers, guest house, TDS, own OT rate.
+const PAY_KEYS = ['dutyHours', 'uanNo', 'esiNo', 'pfMemberId', 'tdsMonthly', 'otRate'];
 const EMPTY_EMP = {
   empCode: '', firstName: '', lastName: '', gender: '', dob: '', mobile: '', email: '', address: '',
   joiningDate: '', leavesEntitled: '', officialPhone: '',
+  // HRMS: casual / earned leaves a year, the peer, equipment and soft assignments
+  clEntitled: '', elEntitled: '', peerEmployeeId: '', assets: [], access: [],
   bankAccountName: '', bankAccountNo: '', bankIfsc: '', bankBranch: '',
   departmentId: '', designationId: '', reportingManagerId: '', employmentType: '', workLocation: '',
   aadhaarNo: '', panNo: '', previousEmployment: '', remarks: '', status: 'Active',
+  dutyHours: '', uanNo: '', esiNo: '', pfMemberId: '', tdsMonthly: '', otRate: '', pfApplicable: true, guestHouse: false,
   salary: { ...EMPTY_SALARY },
 };
+/** An employee from the server as an editable draft (nulls → empty boxes). */
+function toDraft(e) {
+  const d = { ...EMPTY_EMP, ...e, clEntitled: e.clEntitled ?? '', elEntitled: e.elEntitled ?? '', peerEmployeeId: e.peerEmployeeId ?? '',
+    assets: e.assets || [], access: e.access || [], pfApplicable: e.pfApplicable !== false, guestHouse: !!e.guestHouse,
+    salary: { ...EMPTY_SALARY, ...(e.salary || {}) } };
+  PAY_KEYS.forEach((k) => { d[k] = e[k] ?? ''; });
+  ['gross', 'special', 'monthlyCash', 'apb'].forEach((k) => { d.salary[k] = d.salary[k] ?? ''; });
+  return d;
+}
 const DOC_FIELDS = [
   { type: 'Aadhaar', label: 'Aadhaar card', flag: 'aadhaar' },
   { type: 'PAN', label: 'PAN card', flag: 'pan' },
@@ -53,14 +94,7 @@ const DOC_FIELDS = [
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const NOT_CURRENT = ['Left', 'Resigned', 'Terminated', 'Inactive'];
 
-const err = (e) => (e && e.message ? e.message : String(e));
-const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const money = (v) => (v == null || v === '' ? '-' : '₹' + inr(Math.round(num(v) * 100) / 100, 2));
-const thisMonth = () => today().slice(0, 7);
-/** Take-home = CTC − APB − monthly cash − ESI − PF − PT − insurance. */
-export function takeHomeOf(s) {
-  return Math.max(0, num(s.ctc) - num(s.apb) - num(s.monthlyCash) - num(s.esi) - num(s.pf) - num(s.pt) - num(s.insurance));
-}
 /** Whole days from an ISO date to today (negative when the date is ahead). */
 export function daysSince(iso) {
   if (!iso) return null;
@@ -69,91 +103,34 @@ export function daysSince(iso) {
   const t = new Date(); t.setHours(0, 0, 0, 0);
   return Math.round((t - d) / 86400000);
 }
-/** "3 years 4 months" between two ISO dates. */
-export function experienceText(fromIso, toIso) {
-  if (!fromIso) return '-';
-  const a = new Date(String(fromIso).slice(0, 10) + 'T00:00:00');
-  const b = toIso ? new Date(String(toIso).slice(0, 10) + 'T00:00:00') : new Date();
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b < a) return '-';
-  let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
-  if (b.getDate() < a.getDate()) months -= 1;
-  const y = Math.floor(months / 12), m = months % 12;
-  return `${y} year${y === 1 ? '' : 's'} ${m} month${m === 1 ? '' : 's'}`;
-}
-
-/** Shared async-load helper: returns {data, loading, error, reload}. */
-function useHr(fn, deps, initial) {
-  const [state, setState] = useState({ data: initial, loading: true, error: '' });
-  const run = useCallback(() => {
-    let live = true;
-    setState((s) => ({ ...s, loading: true, error: '' }));
-    fn().then(
-      (d) => { if (live) setState({ data: d, loading: false, error: '' }); },
-      (e) => { if (live) setState({ data: initial, loading: false, error: err(e) }); },
-    );
-    return () => { live = false; };
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(run, [run]);
-  return { ...state, reload: run };
-}
 
 export default function HR() {
   const [tab, setTab] = useState('overview');
+  const { role } = useAuth();
   return (
     <div id="app">
       <div className="pg-ttl">Human Resources</div>
-      <div className="pg-sub">Employees, salaries, increments, bonus, leave and exits — served live from the HR tables.</div>
+      <div className="pg-sub">Employees, attendance, salaries, statutory dues, increments, leave, tasks and exits — served live from the HR tables.</div>
       <div className="step-bar" style={{ flexWrap: 'wrap' }}>
-        {TABS.map((t) => (
+        {[...TABS, ...(role === 'superadmin' ? SA_TABS : [])].map((t) => (
           <div key={t.k} className={'step-tab' + (tab === t.k ? ' on' : '')} style={{ cursor: 'pointer' }} onClick={() => setTab(t.k)}>{t.label}</div>
         ))}
       </div>
-      {tab === 'overview' && <Overview />}
+      {tab === 'overview' && <><Nudges /><Overview /></>}
       {tab === 'employees' && <Employees />}
-      {tab === 'salaries' && <SalariesAndAdvances />}
+      {tab === 'attendance' && <Attendance />}
+      {tab === 'salaries' && <SalaryProcessing advances={<Advances />} />}
+      {tab === 'slips' && <SalarySlips />}
+      {tab === 'statutory' && <Statutory />}
       {tab === 'increments' && <IncrementsAndBonus />}
-      {tab === 'leave' && <Leave />}
+      {tab === 'leave' && <><LeaveDetails /><LeaveAdditions /><LeaveTypes /></>}
+      {tab === 'scores' && role === 'superadmin' && <EmployeesScores />}
+      {tab === 'tasks' && <HrTasks canEditDelegated={role === 'superadmin'} />}
       {tab === 'admin' && <Admin />}
     </div>
   );
 }
 
-/** A 403 from the HR API means "your role may not see this", not an outage. */
-function Problem({ error }) {
-  if (!error) return null;
-  const forbidden = /403|forbidden/i.test(error);
-  return (
-    <div className={'al al-' + (forbidden ? 'y' : 'r')}>
-      {forbidden ? 'You do not have permission to view HR data.' : 'Could not load: ' + error}
-    </div>
-  );
-}
-
-function Field({ label, v, on, type = 'text', disabled, placeholder, ariaLabel }) {
-  return (
-    <div className="fg">
-      <label>{label}</label>
-      <input type={type} value={v ?? ''} disabled={disabled} placeholder={placeholder}
-        aria-label={ariaLabel || label.replace(' *', '')} onChange={(e) => on(e.target.value)} />
-    </div>
-  );
-}
-
-function Select({ label, v, on, opts, disabled, hint }) {
-  const norm = opts.map((o) => (typeof o === 'string' ? { v: o, l: o } : o));
-  return (
-    <div className="fg">
-      <label>{label}</label>
-      <select value={v ?? ''} aria-label={label.replace(' *', '')} disabled={disabled} onChange={(e) => on(e.target.value)}>
-        <option value="">—</option>
-        {norm.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-      </select>
-      {hint ? <div className="pg-sub" style={{ margin: '2px 0 0' }}>{hint}</div> : null}
-    </div>
-  );
-}
-
-const nn = (v) => (v == null || v === '' ? '-' : v);
 const daysCell = (n, { future = false } = {}) => {
   if (n == null) return <span style={{ color: 'var(--i3)' }}>-</span>;
   if (future) {
@@ -219,6 +196,105 @@ function Overview() {
   );
 }
 
+/* ─────────────────────── Birthday / anniversary nudges ─────────────────────── */
+// "HR will get a nudge when a particular employee's date of birth is approaching … if a
+// particular employee's work anniversary is approaching, HR will get a nudge about it."
+function Nudges() {
+  const emps = useHr(() => hrApi.listEmployees({ current: 1 }), [], []);
+  const list = upcomingNudges(emps.data || [], 7);
+  if (!list.length) return null;
+  const when = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
+  return (
+    <div className="card" style={{ padding: '10px 14px', background: '#fffaf0', borderColor: '#f3d9a4' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 12 }}>
+        <b style={{ marginRight: 4 }}>Coming up this week</b>
+        {list.map((n) => (
+          <span key={n.kind + n.employeeId} className="tag" style={{ display: 'inline-block', background: n.inDays === 0 ? '#ffe9c2' : '#fff', border: '1px solid #f0d7a6', color: '#5c3d00', fontSize: 11, padding: '3px 8px' }}>
+            {n.kind === 'birthday' ? '🎂' : '🎉'} <b>{n.fullName}</b> — {n.kind === 'birthday' ? 'birthday' : `${n.years} year${n.years === 1 ? '' : 's'} with us`} {when(n.inDays)} ({fmtDate(n.date)})
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────── Salary details (employee form) ─────────────────────────── */
+// HR-SALARIES "SALARY DETAILS": 1 actual gross (input) · 2–6 basic, HRA, conveyance,
+// medical, other (worked out, as in the payroll sheet) · 8 special allowance (input) ·
+// 9 actual net = 1 + 8 · cash part · APB once / twice and the month(s) · guest house.
+// Also the hired hours a day, UAN, ESI number, TDS and the employee's own OT rate.
+function SalaryDetails({ editing, setSal, setF }) {
+  const sal = editing.salary;
+  const c = salaryComponents(sal.gross, sal.special);
+  const hasGross = num(sal.gross) > 0;
+  const duty = num(editing.dutyHours);
+  const otHint = hasGross && duty > 0 ? Math.round((num(sal.gross) + num(sal.special)) / 30 / duty * 100) / 100 : null;
+  const yesNo = (name, v, on, label) => (
+    <div className="fg">
+      <label>{label}</label>
+      <div style={{ display: 'flex', gap: 14, fontSize: 12, minHeight: 30, alignItems: 'center' }} role="radiogroup" aria-label={label}>
+        <label className="cb"><input type="radio" name={name} checked={!!v} onChange={() => on(true)} /><span>Yes</span></label>
+        <label className="cb"><input type="radio" name={name} checked={!v} onChange={() => on(false)} /><span>No</span></label>
+      </div>
+    </div>
+  );
+  const cell = (label, v, strong) => (
+    <div style={{ padding: '6px 10px', borderRight: '1px solid var(--bd)', minWidth: 0 }}>
+      <div style={{ fontSize: 10, color: 'var(--i3)', whiteSpace: 'nowrap' }}>{label}</div>
+      <div style={{ fontSize: strong ? 14 : 13, fontWeight: strong ? 800 : 600, color: strong ? 'var(--g)' : undefined }}>{hasGross ? '₹' + inr(Math.round(num(v)), 0) : '-'}</div>
+    </div>
+  );
+  return (
+    <>
+      <div className="ctitle" style={{ fontSize: 11, margin: '8px 0 2px' }}>Salary details</div>
+      {!hasGross && sal.ctc != null && sal.ctc !== '' && (
+        <div className="al al-y" style={{ marginBottom: 6 }}>Only the old CTC ({money(sal.ctc)}) is on file — enter the actual gross so the salary can be worked out.</div>
+      )}
+      <div className="g4">
+        <Field label="Actual gross salary *" type="number" v={sal.gross} on={(v) => setSal({ gross: v })} placeholder="a month" />
+        <Field label="Special allowance" type="number" v={sal.special} on={(v) => setSal({ special: v })} placeholder="0" />
+        <Field label="Cash part — monthly" type="number" v={sal.monthlyCash} on={(v) => setSal({ monthlyCash: v })} placeholder="0" />
+        <Field label="Hired for (hours a day)" type="number" v={editing.dutyHours} on={(v) => setF({ dutyHours: v })} placeholder="e.g. 8 or 12" />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', border: '1px solid var(--bd)', borderRadius: 8, background: '#fafaf7', margin: '2px 0 8px', overflow: 'hidden' }}
+        aria-label="Salary breakdown">
+        {cell('Actual basic', c.basic)}
+        {cell('Actual HRA', c.hra)}
+        {cell('Actual conveyance', c.conveyance)}
+        {cell('Actual medical', c.medical)}
+        {cell('Actual other', c.other)}
+        {cell('Actual gross', num(sal.gross))}
+        {cell('Special allowance', num(sal.special))}
+        {cell('Actual net salary', c.actualNet, true)}
+      </div>
+      <div className="g4">
+        <Field label="APB (a year)" type="number" v={sal.apb} on={(v) => setSal({ apb: v })} placeholder="0" />
+        <Select label="APB to be paid" v={sal.apbPayoutCount} on={(v) => setSal({ apbPayoutCount: v, apbMonth2: v === '2' ? sal.apbMonth2 : '' })}
+          opts={[{ v: '1', l: 'Once' }, { v: '2', l: 'Twice (two halves)' }]} />
+        <Select label={String(sal.apbPayoutCount) === '2' ? 'APB payable month 1' : 'APB payable month'} v={sal.apbMonth1} on={(v) => setSal({ apbMonth1: v })} opts={MONTHS.map((m, i) => ({ v: String(i + 1), l: m }))} />
+        {String(sal.apbPayoutCount) === '2'
+          ? <Select label="APB payable month 2" v={sal.apbMonth2} on={(v) => setSal({ apbMonth2: v })} opts={MONTHS.map((m, i) => ({ v: String(i + 1), l: m }))} />
+          : <div />}
+        {yesNo(`gh-${editing.id || 'new'}`, editing.guestHouse, (v) => setF({ guestHouse: v }), 'Stays in the company guest house')}
+        {yesNo(`pf-${editing.id || 'new'}`, editing.pfApplicable, (v) => setF({ pfApplicable: v }), 'PF applies')}
+        <Field label="TDS a month (if in a tax bracket)" type="number" v={editing.tdsMonthly} on={(v) => setF({ tdsMonthly: v })} placeholder="0" />
+        <Field label="OT rate per hour (optional)" type="number" v={editing.otRate} on={(v) => setF({ otRate: v })}
+          placeholder={otHint ? `blank = ₹${otHint} (30-day month)` : 'blank = worked out'} />
+        <Field label="UAN number (PF)" v={editing.uanNo} on={(v) => setF({ uanNo: v })} />
+        <Field label="PF member ID" v={editing.pfMemberId} on={(v) => setF({ pfMemberId: v })} placeholder="e.g. TS/HYD/0012345/000/0000123" />
+        <Field label="ESI number" v={editing.esiNo} on={(v) => setF({ esiNo: v })} placeholder={hasGross && !c.esiApplies ? 'not needed above ₹21,000' : ''} />
+      </div>
+      <div className="pg-sub" style={{ marginTop: 0 }}>
+        Basic = 50% of the gross · HRA = 40% of basic · conveyance ₹800 and medical ₹700 up to a ₹21,000 gross (₹1,600 and ₹1,250 above) · other = the rest.
+        {hasGross ? (c.esiApplies ? ' ESI applies (gross up to ₹21,000).' : ' No ESI (gross above ₹21,000).') : ''}
+        {' '}The UAN stays with the person across jobs; the PF member ID is the PF account number EPFO gives them here (printed as PF NO on the salary slip) — leave it blank if you only use the UAN.
+        {' '}The cash part is a fixed amount, paid in full every month — it is not cut for leave or absent days.
+        {' '}Guest-house rent and canteen rates are set under Salary processing → Pay settings. Without an OT rate, OT = (gross + special) ÷ days in the month ÷ hours a day.
+        {sal.effectiveFrom ? ` In force since ${fmtDate(sal.effectiveFrom)}; a revision with a future date is made under Increments.` : ''}
+      </div>
+    </>
+  );
+}
 
 /* ─────────────────────────── Employee details ─────────────────────────── */
 /**
@@ -280,19 +356,14 @@ function Employees() {
   /** Bring an employee to the top of the page for editing (the Item Master pattern). */
   function open(e) {
     setSelected(String(e.id));
-    setEditing({ ...EMPTY_EMP, ...e, salary: { ...EMPTY_SALARY, ...(e.salary || {}) } });
+    setEditing(toDraft(e));
     setPendingFiles({});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function openNew() { setSelected(''); setEditing({ ...EMPTY_EMP, salary: { ...EMPTY_SALARY } }); setPendingFiles({}); }
 
   const setF = (patch) => setEditing((d) => ({ ...d, ...patch }));
-  const setSal = (patch) => setEditing((d) => {
-    const salary = { ...d.salary, ...patch };
-    // Take-home follows the formula unless the HR has typed their own figure for it.
-    if (!('takeHome' in patch)) salary.takeHome = String(takeHomeOf(salary));
-    return { ...d, salary };
-  });
+  const setSal = (patch) => setEditing((d) => ({ ...d, salary: { ...d.salary, ...patch } }));
 
   // Issues 7 §24: designations are ONE flat list — an Operator is an operator in
   // Printing, Extrusion or Slitting alike — so every title is offered whatever the
@@ -308,25 +379,43 @@ function Employees() {
     }
     return opts;
   }, [desigs.data, editing]);
-  // "All the people above his designation … for that particular department along
-  // with employees with management candidate designations."
-  const managerOpts = useMemo(() => {
-    if (!editing) return [];
-    const isMgmt = (e) => /manager|head|director|lead|chief|officer|supervisor|president/i.test(String(e.designation || ''));
-    return (emps.data || [])
-      .filter((e) => String(e.id) !== String(editing.id))
-      .filter((e) => !NOT_CURRENT.includes(e.status))
-      .filter((e) => !editing.departmentId || String(e.departmentId) === String(editing.departmentId) || isMgmt(e))
-      .map((e) => ({ v: e.id, l: `${e.fullName}${e.designation ? ' — ' + e.designation : ''}` }));
-  }, [emps.data, editing]);
+  // HRMS: "Only those employees who are listed under management or office departments
+  // should be listed as reporting manager" — the server decides (office / management
+  // departments, the supervisors of the employee's own department; never a helper).
+  const editDept = editing ? editing.departmentId : '';
+  const editId = editing ? editing.id : '';
+  const mgrs = useHr(() => (editing ? hrApi.managerOptions({ departmentId: editDept || undefined, excludeId: editId || undefined }) : Promise.resolve([])),
+    [!!editing, editDept, editId], []);
+  const managerOpts = useMemo(() => (mgrs.data || []).map((e) => ({
+    v: e.id, l: `${e.fullName}${e.designation ? ' — ' + e.designation : ''}${e.department ? ' (' + e.department + ')' : ''}`,
+  })), [mgrs.data]);
+  // The peer who does the tasks while this employee is on leave: same department, current.
+  const peers = useHr(() => (editing && editDept ? hrApi.peerOptions({ departmentId: editDept, excludeId: editId || undefined }) : Promise.resolve([])),
+    [!!editing, editDept, editId], []);
+  const peerOpts = useMemo(() => {
+    const o = (peers.data || []).map((e) => ({ v: e.id, l: `${e.fullName}${e.designation ? ' — ' + e.designation : ''}` }));
+    if (editing && editing.peerEmployeeId && !o.some((x) => String(x.v) === String(editing.peerEmployeeId))) {
+      o.push({ v: editing.peerEmployeeId, l: (editing.peer || 'peer') + ' (not in this department now)' });
+    }
+    return o;
+  }, [peers.data, editing]);
+  const { role, realRole } = useAuth();
+  // a new employee's "Eligible for a 12 week goal" — applied once the employee is saved
+  const [goalPending, setGoalPending] = useState({ on: false, start: '' });
+  useEffect(() => { setGoalPending({ on: false, start: '' }); }, [editing && editing.id]);
 
   async function saveEmployee() {
+    if (!editing.id && goalPending.on && !goalPending.start) { setSaveErr('Pick the start date of the 12-week year.'); flash('r', 'Pick the start date of the 12-week year.'); return; }
     setBusy(true);
     try {
       const body = { ...editing };
       ['id', 'fullName', 'department', 'departmentName', 'designation', 'designationName', 'reportingManager',
         'reportingManagerName', 'docs', 'daysSinceJoining', 'daysToNextAppraisal', 'leavesTaken', 'leavesRemaining',
-        'pendingSalary', 'documents', 'leaveRequests', 'leaveBalance', 'salaryHistory'].forEach((k) => delete body[k]);
+        'pendingSalary', 'documents', 'leaveRequests', 'leaveBalance', 'salaryHistory',
+        // HRMS read-only fields (the balances, the peer's name, the linked login, the 12-week flag)
+        'peer', 'loginUsername', 'clTaken', 'elTaken', 'lopTaken', 'leaveSplit', 'clAvailable', 'elAvailable',
+        'leavesTotal', 'goalEligible', 'assets', 'access', 'clEntitled', 'elEntitled', 'peerEmployeeId', 'salesRepId', 'loginKind'].forEach((k) => delete body[k]);
+      Object.assign(body, hrmsBody(editing));
       if (!String(body.empCode || '').trim()) delete body.empCode;   // auto-generated by the server
       // A value from before the closed lists ("Full-time", "Hyderabad") still reads,
       // but the server refuses it on a save — leave the field alone unless it was
@@ -334,11 +423,13 @@ function Employees() {
       const listed = (list, v) => !v || (list || []).includes(v);
       if (!listed(meta.data.employmentTypes, body.employmentType)) delete body.employmentType;
       if (!listed(meta.data.workLocations, body.workLocation)) delete body.workLocation;
+      PAY_KEYS.forEach((k) => { if (body[k] === '') body[k] = null; });
       const s = body.salary || {};
-      body.salary = Object.values(s).some((v) => v !== '' && v != null)
-        ? { ...s, apbPayoutCount: Number(s.apbPayoutCount) || 1 }
-        : undefined;
-      if (!body.salary) delete body.salary;
+      const keyed = ['gross', 'special', 'monthlyCash', 'apb', 'apbMonth1', 'apbMonth2'].some((k) => s[k] !== '' && s[k] != null);
+      if (keyed) {
+        body.salary = { ...s, apbPayoutCount: Number(s.apbPayoutCount) || 1 };
+        ['gross', 'special', 'monthlyCash', 'apb'].forEach((k) => { if (body.salary[k] === '') body.salary[k] = null; });
+      } else delete body.salary;
       const saved = editing.id ? await hrApi.updateEmployee(editing.id, body) : await hrApi.createEmployee(body);
       // Files picked before the employee existed go up now that there is an id.
       const id = (saved && saved.id) || editing.id;
@@ -347,10 +438,20 @@ function Employees() {
         await hrApi.addDocument(id, { docType, title: att.name, data: att.data });
       }
       setPendingFiles({});
-      flash('g', editing.id ? '✅ Employee updated.' : `✅ Employee added${saved && saved.empCode ? ' as ' + saved.empCode : ''}.`);
+      let goalNote = '';
+      if (!editing.id && goalPending.on && id) {
+        await tasksApi.setGoal(id, { eligible: true, startDate: goalPending.start, restart: false });
+        saved.goalEligible = true;
+        goalNote = ' The 12 week goal tab is on for them.';
+      }
+      flash('g', (editing.id ? '✅ Employee updated.' : `✅ Employee added${saved && saved.empCode ? ' as ' + saved.empCode : ''}.`) + goalNote);
       emps.reload();
-      if (!editing.id && saved && saved.id) { setSelected(String(saved.id)); setEditing({ ...EMPTY_EMP, ...saved, salary: { ...EMPTY_SALARY, ...(saved.salary || {}) } }); }
-      else docs.reload();
+      if (saved && saved.id) {
+        // Re-read the saved row so new equipment / access rows carry their ids.
+        setSelected(String(saved.id));
+        setEditing(toDraft(saved));
+      }
+      if (editing.id) docs.reload();
       setSaveErr('');
     } catch (e) {
       // Issues 7 §28: a refused save used to show its reason at the top of a long form,
@@ -403,7 +504,10 @@ function Employees() {
             <Field label="Personal email ID" type="email" v={editing.email} on={(v) => setF({ email: v })} />
             <Field label="Official phone number" v={editing.officialPhone} on={(v) => setF({ officialPhone: v })} />
             <Field label="Date of Joining" type="date" v={editing.joiningDate || ''} on={(v) => setF({ joiningDate: v })} />
-            <Field label="Number of leaves" type="number" v={editing.leavesEntitled} on={(v) => setF({ leavesEntitled: v })} placeholder="per year" />
+            {/* HRMS: the year's leaves as casual (CL) + earned (EL); the total is their sum. */}
+            <Field label="Casual leaves (CL) a year" type="number" v={editing.clEntitled} on={(v) => setF({ clEntitled: v })}
+              placeholder={!editing.clEntitled && !editing.elEntitled && num(editing.leavesEntitled) > 0 ? `was ${editing.leavesEntitled} in all` : 'e.g. 12'} />
+            <Field label="Earned leaves (EL) a year" type="number" v={editing.elEntitled} on={(v) => setF({ elEntitled: v })} placeholder="e.g. 15" />
             <Field label="Aadhaar number" v={editing.aadhaarNo} on={(v) => setF({ aadhaarNo: v })} />
             <Field label="PAN number" v={editing.panNo} on={(v) => setF({ panNo: v })} />
           </div>
@@ -422,7 +526,7 @@ function Employees() {
             {/* Issues 6 §4: only the Super Admin's ACTIVE departments are offered. An
                 employee still filed under a retired (HR-added) department keeps reading
                 it, and is told to pick an approved one on the next save. */}
-            <Select label="Department" v={editing.departmentId} on={(v) => setF({ departmentId: v })}
+            <Select label="Department" v={editing.departmentId} on={(v) => setF({ departmentId: v, peerEmployeeId: String(v) === String(editing.departmentId) ? editing.peerEmployeeId : '' })}
               opts={[
                 ...(depts.data || []).map((d) => ({ v: d.id, l: d.name })),
                 ...(editing.departmentId && !(depts.data || []).some((d) => String(d.id) === String(editing.departmentId))
@@ -433,7 +537,10 @@ function Employees() {
                 : "Production departments and the HR-only ones (Accounts, Billing …) — both from the Super Admin's Drop-down selections"} />
             <Select label="Designation" v={editing.designationId} on={(v) => setF({ designationId: v })} opts={desigOpts}
               hint={desigOpts.length ? undefined : 'No designations yet — Super Admin → Drop-down selections → Designations (HR)'} />
-            <Select label="Reporting Manager" v={editing.reportingManagerId} on={(v) => setF({ reportingManagerId: v })} opts={managerOpts} />
+            <Select label="Reporting Manager" v={editing.reportingManagerId} on={(v) => setF({ reportingManagerId: v })} opts={managerOpts}
+              hint={managerOpts.length ? 'Management / office staff and the supervisors of this department' : 'No one from a management or office department yet'} />
+            <Select label="Peer (covers tasks on leave)" v={editing.peerEmployeeId} on={(v) => setF({ peerEmployeeId: v })} opts={peerOpts}
+              disabled={!editing.departmentId} hint={!editing.departmentId ? 'Pick the department first' : peerOpts.length ? undefined : 'No one else in this department yet'} />
             <Select label="Employment Type" v={editing.employmentType} on={(v) => setF({ employmentType: v })}
               opts={[...new Set([...(meta.data.employmentTypes || []), ...(editing.employmentType ? [editing.employmentType] : [])])]} />
             <Select label="Work Location" v={editing.workLocation} on={(v) => setF({ workLocation: v })}
@@ -442,28 +549,19 @@ function Employees() {
           </div>
           <div className="fg"><label>Remarks</label><textarea rows={2} value={editing.remarks || ''} aria-label="Remarks" onChange={(e) => setF({ remarks: e.target.value })} /></div>
 
-          {/* "The next table shall be Salary Details" */}
-          <div className="ctitle" style={{ fontSize: 11, margin: '8px 0 2px' }}>Salary details</div>
-          <div className="g4">
-            <Field label="CTC" type="number" v={editing.salary.ctc} on={(v) => setSal({ ctc: v })} />
-            <Field label="Monthly cash" type="number" v={editing.salary.monthlyCash} on={(v) => setSal({ monthlyCash: v })} />
-            <Field label="APB" type="number" v={editing.salary.apb} on={(v) => setSal({ apb: v })} />
-            <Select label="APB payout in" v={editing.salary.apbPayoutCount} on={(v) => setSal({ apbPayoutCount: v, apbMonth2: v === '2' ? editing.salary.apbMonth2 : '' })}
-              opts={[{ v: '1', l: '1 month' }, { v: '2', l: '2 months' }]} />
-            <Select label="APB month 1" v={editing.salary.apbMonth1} on={(v) => setSal({ apbMonth1: v })} opts={MONTHS.map((m, i) => ({ v: String(i + 1), l: m }))} />
-            {String(editing.salary.apbPayoutCount) === '2' && (
-              <Select label="APB month 2" v={editing.salary.apbMonth2} on={(v) => setSal({ apbMonth2: v })} opts={MONTHS.map((m, i) => ({ v: String(i + 1), l: m }))} />
-            )}
-            <Field label="ESI" type="number" v={editing.salary.esi} on={(v) => setSal({ esi: v })} />
-            <Field label="PF" type="number" v={editing.salary.pf} on={(v) => setSal({ pf: v })} />
-            <Field label="PT" type="number" v={editing.salary.pt} on={(v) => setSal({ pt: v })} />
-            <Field label="Insurance" type="number" v={editing.salary.insurance} on={(v) => setSal({ insurance: v })} />
-            <Field label="Take-home" type="number" v={editing.salary.takeHome} on={(v) => setSal({ takeHome: v })} />
-          </div>
-          <div className="pg-sub" style={{ marginTop: 0 }}>
-            Take-home = CTC − APB − monthly cash − ESI − PF − PT − insurance. It fills itself in and can be overwritten.
-            {editing.salary.effectiveFrom ? ` In force since ${fmtDate(editing.salary.effectiveFrom)}; a revision with a future date is made under Increments.` : ''}
-          </div>
+          {/* HRMS: what the company hands over — taken back at exit. */}
+          <EquipmentFields assets={editing.assets} onChange={(assets) => setF({ assets })} />
+          <AccessFields access={editing.access} onChange={(access) => setF({ access })} />
+          <TaskLogin emp={editing} onChanged={(loginUsername, loginKind) => { setF({ loginUsername, loginKind, salesRepId: null }); emps.reload(); }} />
+          {/* Client feedback Dec 25: comp offs are added here with HR's remarks; the number opens them, printable */}
+          {editing.id && <CompOffSection emp={editing} onChanged={() => emps.reload()} />}
+          {/* Client feedback 25.12: the Super Admin ticks this on Employee details — also while
+              viewing as HR, and already when adding a new employee (saved with the employee). */}
+          {realRole === 'superadmin' && <GoalEligibility emp={editing} onChanged={(goalEligible) => { setF({ goalEligible }); emps.reload(); }}
+            pending={goalPending} onPending={setGoalPending} />}
+
+          {/* "The next table shall be Salary Details" — HR-SALARIES: keyed in as the actual gross */}
+          <SalaryDetails editing={editing} setSal={setSal} setF={setF} />
 
           {/* "Four browse fields shall be present here." */}
           <div className="ctitle" style={{ fontSize: 11, margin: '8px 0 2px' }}>Documents</div>
@@ -525,8 +623,8 @@ function Employees() {
           <table>
             <thead><tr>
               <th style={{ width: 30 }}></th><th style={{ minWidth: 160 }}>Employee name</th><th>Department</th><th>Work location</th>
-              <th style={{ textAlign: 'right' }}>Leaves remaining</th><th style={{ textAlign: 'right' }}>CTC</th>
-              <th style={{ textAlign: 'right' }}>Take-home</th><th style={{ textAlign: 'right' }}>Monthly cash</th>
+              <th style={{ textAlign: 'right' }}>Leaves remaining</th><th style={{ textAlign: 'right' }}>Gross</th>
+              <th style={{ textAlign: 'right' }}>Actual net</th><th style={{ textAlign: 'right' }}>Monthly cash</th>
               <th style={{ textAlign: 'right' }}>APB</th>
               <th style={{ textAlign: 'center' }}>Aadhaar</th><th style={{ textAlign: 'center' }}>PAN</th><th>Previous employment</th>
               <th>Status</th>
@@ -546,8 +644,10 @@ function Employees() {
                         <td style={{ fontSize: 11 }}>{nn(e.department || e.departmentName)}</td>
                         <td style={{ fontSize: 11 }}>{nn(e.workLocation)}</td>
                         <td style={{ textAlign: 'right', fontSize: 11 }}>{e.leavesRemaining != null ? inr(e.leavesRemaining) : nn(e.leavesEntitled)}</td>
-                        <td style={{ textAlign: 'right', fontSize: 11 }}>{money(s.ctc)}</td>
-                        <td style={{ textAlign: 'right', fontSize: 11, fontWeight: 600 }}>{money(s.takeHome)}</td>
+                        <td style={{ textAlign: 'right', fontSize: 11 }}>
+                          {s.gross != null ? money(s.gross) : s.ctc != null ? <span style={{ color: '#a3510a' }} title="Only the old CTC is on file — enter the actual gross">not set</span> : '-'}
+                        </td>
+                        <td style={{ textAlign: 'right', fontSize: 11, fontWeight: 600 }}>{s.gross != null ? money(num(s.gross) + num(s.special)) : '-'}</td>
                         <td style={{ textAlign: 'right', fontSize: 11 }}>{money(s.monthlyCash)}</td>
                         <td style={{ textAlign: 'right', fontSize: 11 }}>{money(s.apb)}</td>
                         <td style={{ textAlign: 'center' }} aria-label={`Aadhaar for ${e.fullName}`}>{tick(d.aadhaar)}</td>
@@ -565,128 +665,7 @@ function Employees() {
   );
 }
 
-/* ─────────────────────────── Salary & advances ─────────────────────────── */
-function SalariesAndAdvances() {
-  const [sub, setSub] = useState('payroll');
-  return (
-    <>
-      <div className="fbar" style={{ marginBottom: 8 }}>
-        <button className={'btn ' + (sub === 'payroll' ? 'btn-g' : 'btn-s')} onClick={() => setSub('payroll')}>Monthly salaries</button>
-        <button className={'btn ' + (sub === 'advances' ? 'btn-g' : 'btn-s')} onClick={() => setSub('advances')}>Advances</button>
-      </div>
-      {sub === 'payroll' ? <Payroll /> : <Advances />}
-    </>
-  );
-}
-
-const LINE_EDITS = [
-  ['daysPresent', 'Days present'], ['cashPart', 'Cash part'], ['advanceDeduction', 'Advance deduction'],
-  ['canteenDeduction', 'Canteen deduction'], ['pf', 'PF'], ['pt', 'PT'], ['esi', 'ESI / insurance'],
-  ['otherDeductions', 'Deductions, if any'], ['lopDeduction', 'Loss of pay'], ['bonusIncluded', 'Bonus included'],
-];
-/** What the bank is paid, from the line's own figures. */
-export function netPayableOf(l) {
-  return Math.max(0, num(l.takeHome) - num(l.advanceDeduction) - num(l.canteenDeduction) - num(l.otherDeductions) - num(l.lopDeduction) + num(l.bonusIncluded));
-}
-
-function Payroll() {
-  const [month, setMonth] = useState(thisMonth());
-  const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const run = useHr(() => hrApi.payroll(month), [month], null);
-  const flash = (t, text) => { setMsg({ t, text }); if (t === 'g') setTimeout(() => setMsg(null), 4000); };
-  const d = run.data || {};
-  const lines = d.lines || [];
-  const locked = d.status === 'Finalised';
-  const preview = !d.runId;
-
-  async function createRun() {
-    setBusy(true);
-    try { await hrApi.createPayroll(month); flash('g', `✅ Salary run for ${month} ${preview ? 'created' : 'refreshed'}.`); run.reload(); }
-    catch (e) { flash('r', err(e)); } finally { setBusy(false); }
-  }
-  async function saveLine(l, patch) {
-    if (preview) { flash('y', 'Create the salary run first — a preview cannot be edited.'); return; }
-    try {
-      await hrApi.updatePayrollLine(d.runId, l.id, patch);
-      run.reload();
-    } catch (e) { flash('r', err(e)); }
-  }
-  async function finalise() {
-    if (!window.confirm(`Finalise the ${month} salary run?\n\nAdvance deductions are booked against the advances and bonus payouts are recorded. The run can no longer be edited.`)) return;
-    setBusy(true);
-    try { await hrApi.finalisePayroll(d.runId); flash('g', `✅ ${month} finalised.`); run.reload(); }
-    catch (e) { flash('r', err(e)); } finally { setBusy(false); }
-  }
-  function exportBank() {
-    if (!lines.length) { flash('y', 'Nothing to export for this month.'); return; }
-    const header = ['Employee ID', 'Employee name', 'Account name', 'Account number', 'IFSC code', 'Branch', 'Take-home salary'];
-    const body = lines.map((l) => [l.empCode || '', l.fullName || '', l.bankAccountName || '', l.bankAccountNo || '', l.bankIfsc || '', l.bankBranch || '', Math.round(num(l.netPayable ?? netPayableOf(l)) * 100) / 100]);
-    exportAOA([header, ...body], `Bank_Payments_${month}.xlsx`, 'Payments');
-    flash('g', `Exported ${lines.length} payment(s) for the bank.`);
-  }
-  const totals = lines.reduce((t, l) => ({ net: t.net + num(l.netPayable ?? netPayableOf(l)), cash: t.cash + num(l.cashPart), bonus: t.bonus + num(l.bonusPending) }), { net: 0, cash: 0, bonus: 0 });
-
-  return (
-    <div className="card">
-      <div className="fbar">
-        <div className="ctitle" style={{ margin: 0 }}>Salaries for <span className="tag tb">{month}</span> <span className={'tag ' + (locked ? 'tgr' : preview ? 'ty' : 'tb')} style={{ marginLeft: 6 }}>{d.status || '…'}</span></div>
-        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Salary month" />
-        <span style={{ flex: 1 }} />
-        {!locked && <button className="btn btn-s" onClick={createRun} disabled={busy}>{preview ? '＋ Create salary run' : '↻ Refresh auto figures'}</button>}
-        <button className="btn btn-s" onClick={exportBank} aria-label="Export bank Excel">⬇ Export for the bank</button>
-        {!locked && !preview && <button className="btn btn-g" onClick={finalise} disabled={busy}>✓ Finalise {month}</button>}
-      </div>
-      {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
-      <Problem error={run.error} />
-      <div className="stats" style={{ marginBottom: 8 }}>
-        <div className="stat"><div className="sl">Employees</div><div className="sv">{lines.length}</div></div>
-        <div className="stat"><div className="sl">To the bank</div><div className="sv" style={{ color: 'var(--g)' }}>{money(totals.net)}</div></div>
-        <div className="stat"><div className="sl">Cash part</div><div className="sv">{money(totals.cash)}</div></div>
-        <div className="stat"><div className="sl">Bonus pending this month</div><div className="sv" style={{ color: totals.bonus > 0 ? '#B7770D' : undefined }}>{money(totals.bonus)}</div></div>
-      </div>
-      <div className="pg-sub" style={{ marginTop: 0 }}>
-        {preview ? 'This is a preview from the current salaries and advances — create the run to record days present and deductions.'
-          : locked ? 'Finalised — deductions and bonus payouts have been booked.'
-            : 'Type into a box and leave it to save. Advance, PF, PT and ESI are filled in automatically and can be corrected. A highlighted bonus is pending for this month — enter the amount to include it.'}
-      </div>
-      <div className="tw sy" style={{ maxHeight: 'calc(100vh - 420px)' }}>
-        <table style={{ minWidth: 1500 }}>
-          <thead><tr>
-            <th>Employee ID</th><th style={{ minWidth: 150 }}>Employee name</th><th>Department</th><th>Designation</th>
-            {LINE_EDITS.map(([k, l]) => <th key={k} style={{ textAlign: 'right', width: 105 }}>{l}</th>)}
-            <th style={{ textAlign: 'right' }}>Take-home</th><th style={{ textAlign: 'right' }}>Net payable</th>
-          </tr></thead>
-          <tbody>
-            {run.loading ? <tr><td colSpan={16} style={{ textAlign: 'center', padding: 18 }}>Loading…</td></tr>
-              : lines.length === 0 ? <tr><td colSpan={16} style={{ textAlign: 'center', padding: 18, color: 'var(--i3)' }}>No current employees</td></tr>
-                : lines.map((l) => (
-                  <tr key={l.id || l.employeeId} className={num(l.bonusPending) > 0 && !num(l.bonusIncluded) ? 'hi' : undefined}>
-                    <td><span className="tag tb" style={{ fontSize: 9 }}>{l.empCode}</span></td>
-                    <td style={{ fontWeight: 600 }}>{l.fullName}</td>
-                    <td style={{ fontSize: 11 }}>{nn(l.department)}</td>
-                    <td style={{ fontSize: 11 }}>{nn(l.designation)}</td>
-                    {LINE_EDITS.map(([k, label]) => (
-                      <td key={k} style={{ textAlign: 'right' }}>
-                        <input type="number" step="any" className="nospin" defaultValue={l[k] ?? ''} disabled={locked || preview}
-                          aria-label={`${label} for ${l.fullName}`} key={`${k}-${l[k]}`}
-                          style={{ width: 95, height: 24, textAlign: 'right', background: k === 'bonusIncluded' && num(l.bonusPending) > 0 ? '#fff6d6' : undefined }}
-                          title={k === 'advanceDeduction' && l.advanceSuggested != null ? `Suggested ${money(l.advanceSuggested)} from the open advances` : k === 'bonusIncluded' && num(l.bonusPending) > 0 ? `${money(l.bonusPending)} bonus pending` : k === 'lopDeduction' && num(l.lopDays) > 0 ? `${l.lopDays} loss-of-pay day(s)` : undefined}
-                          onBlur={(e) => { const v = e.target.value; if (String(v) !== String(l[k] ?? '')) saveLine(l, { [k]: v === '' ? 0 : Number(v) }); }} />
-                        {k === 'lopDeduction' && num(l.lopDays) > 0 ? <div style={{ fontSize: 9, color: 'var(--red)' }}>{l.lopDays} LOP day{l.lopDays === 1 ? '' : 's'}</div> : null}
-                      </td>
-                    ))}
-                    <td style={{ textAlign: 'right', fontSize: 11 }}>{money(l.takeHome)}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--g)' }}>{money(l.netPayable ?? netPayableOf(l))}</td>
-                  </tr>
-                ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
+/* ─────────────────────────── Advances (under Salary processing) ─────────────────────────── */
 function Advances() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -703,7 +682,7 @@ function Advances() {
     try {
       await hrApi.createAdvance({ ...draft, amount: Number(draft.amount), installments: Number(draft.installments) });
       setDraft({ employeeId: '', amount: '', installments: '', takenOn: today(), note: '' });
-      flash('g', '✅ Advance recorded — it is deducted through the monthly salary run.');
+      flash('g', '✅ Advance recorded — it is deducted from the monthly salary under Salary processing.');
       list.reload();
     } catch (e) { flash('r', err(e)); } finally { setBusy(false); }
   }
@@ -728,7 +707,7 @@ function Advances() {
         </div>
         <div className="fbar">
           <span style={{ fontSize: 12, color: 'var(--i2)' }}>
-            {emp && emp.salary ? `Current take-home ${money(emp.salary.takeHome)}. ` : ''}
+            {emp && emp.salary && emp.salary.gross != null ? `Current gross ${money(emp.salary.gross)}. ` : ''}
             {num(draft.amount) > 0 && num(draft.installments) >= 1 ? `${money(num(draft.amount) / num(draft.installments))} per month.` : ''}
           </span>
           <span style={{ flex: 1 }} />
@@ -742,11 +721,11 @@ function Advances() {
           <label className="cb" style={{ fontSize: 12 }}><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /><span>Show repaid</span></label>
         </div>
         <Problem error={list.error} />
-        <div className="pg-sub" style={{ marginTop: 0 }}>Balance instalments = what is still owed ÷ the instalment. Repayments are booked automatically when a salary run is finalised.</div>
+        <div className="pg-sub" style={{ marginTop: 0 }}>Balance instalments = what is still owed ÷ the instalment. The instalment is suggested on the month's salary (Salary processing), can be changed there, and is booked when the salary is paid.</div>
         <div className="tw sy" style={{ maxHeight: 420 }}>
           <table>
             <thead><tr>
-              <th style={{ minWidth: 160 }}>Employee name</th><th style={{ textAlign: 'right' }}>Current take-home</th>
+              <th style={{ minWidth: 160 }}>Employee name</th><th style={{ textAlign: 'right' }}>Current gross</th>
               <th style={{ textAlign: 'right' }}>Advance taken</th><th style={{ textAlign: 'right', width: 130 }}>To be repaid in</th>
               <th style={{ textAlign: 'right' }}>Per month</th><th style={{ textAlign: 'right' }}>Repaid</th>
               <th style={{ textAlign: 'right' }}>Balance</th><th style={{ textAlign: 'right' }}>Balance instalments</th><th>Taken on</th><th>Status</th>
@@ -757,7 +736,7 @@ function Advances() {
                   : list.data.map((a) => (
                     <tr key={a.id}>
                       <td style={{ fontWeight: 600 }}>{a.fullName} <span className="tag tb" style={{ fontSize: 9, marginLeft: 4 }}>{a.empCode}</span></td>
-                      <td style={{ textAlign: 'right', fontSize: 11 }}>{money(a.currentTakeHome)}</td>
+                      <td style={{ textAlign: 'right', fontSize: 11 }}>{money(a.currentGross)}</td>
                       <td style={{ textAlign: 'right', fontSize: 11 }}>{money(a.amount)}</td>
                       <td style={{ textAlign: 'right' }}>
                         <input type="number" min="1" className="nospin" defaultValue={a.installments} disabled={a.status === 'Closed'}
@@ -808,21 +787,21 @@ function Increments() {
   function edit(r) {
     setSelected(String(r.employeeId));
     setForm({
-      designationId: r.designationId || '', joiningDate: r.joiningDate || '', joiningSalary: r.joiningSalary ?? '',
+      designationId: r.designationId || '', joiningDate: r.joiningDate || '', joiningSalary: r.joiningGross ?? r.joiningSalary ?? '',
       lastIncrementAmount: r.lastIncrementAmount ?? '', lastIncrementDate: r.lastIncrementDate || '',
-      revisedTakeHome: r.currentTakeHome ?? '', revisedApb: r.currentApb ?? '', revisedCash: r.currentCash ?? '', revisedCtc: r.currentCtc ?? '',
+      revisedGross: r.currentGross ?? '', revisedSpecial: r.currentSpecial ?? '', revisedApb: r.currentApb ?? '', revisedCash: r.currentCash ?? '',
       effectiveFrom: today(), nextAppraisalDate: '',
     });
   }
   async function save() {
     if (!row) return;
-    if (num(form.revisedCtc) <= 0) { flash('r', 'Enter the revised CTC.'); return; }
+    if (num(form.revisedGross) <= 0) { flash('r', 'Enter the revised gross salary.'); return; }
     if (!form.effectiveFrom) { flash('r', 'Say when the revised salary takes effect.'); return; }
     setBusy(true);
     try {
       await hrApi.addIncrement(row.employeeId, {
         designationId: form.designationId || undefined,
-        revisedCtc: Number(form.revisedCtc), revisedTakeHome: Number(form.revisedTakeHome) || undefined,
+        revisedGross: Number(form.revisedGross), revisedSpecial: Number(form.revisedSpecial) || 0,
         revisedApb: Number(form.revisedApb) || 0, revisedCash: Number(form.revisedCash) || 0,
         effectiveFrom: form.effectiveFrom, nextAppraisalDate: form.nextAppraisalDate || undefined,
       });
@@ -842,7 +821,7 @@ function Increments() {
           <div className="g4">
             <Select label="Designation" v={form.designationId} on={(v) => setForm({ ...form, designationId: v })} opts={desigOpts} />
             <Field label="Employee joining date" type="date" v={form.joiningDate} on={() => {}} disabled />
-            <Field label="Employee joining salary" v={form.joiningSalary === '' ? '' : money(form.joiningSalary)} on={() => {}} disabled />
+            <Field label="Employee joining salary (gross)" v={form.joiningSalary === '' ? '' : money(form.joiningSalary)} on={() => {}} disabled />
             <Field label="Last increment amount" v={form.lastIncrementAmount === '' || form.lastIncrementAmount == null ? '-' : money(form.lastIncrementAmount)} on={() => {}} disabled />
             <Field label="Last increment date" v={form.lastIncrementDate ? fmtDate(form.lastIncrementDate) : '-'} on={() => {}} disabled />
           </div>
@@ -850,7 +829,7 @@ function Increments() {
             <table>
               <thead><tr><th></th><th style={{ textAlign: 'right' }}>Current</th><th style={{ textAlign: 'right', width: 200 }}>Revised</th></tr></thead>
               <tbody>
-                {[['Take-home', 'currentTakeHome', 'revisedTakeHome'], ['APB', 'currentApb', 'revisedApb'], ['Cash part', 'currentCash', 'revisedCash'], ['CTC', 'currentCtc', 'revisedCtc']].map(([label, cur, rev]) => (
+                {[['Gross salary', 'currentGross', 'revisedGross'], ['Special allowance', 'currentSpecial', 'revisedSpecial'], ['APB', 'currentApb', 'revisedApb'], ['Cash part', 'currentCash', 'revisedCash']].map(([label, cur, rev]) => (
                   <tr key={rev}>
                     <td style={{ fontWeight: 600 }}>{label}</td>
                     <td style={{ textAlign: 'right' }}>{money(row[cur])}</td>
@@ -874,7 +853,8 @@ function Increments() {
             </div>
           </div>
           <div className="pg-sub" style={{ marginTop: 0 }}>
-            As soon as the effective-from date is reached, the revised salary is the one shown on the Overview and every other page.
+            As soon as the effective-from date is reached, the revised salary is the one used for the month's salary and shown on every other page.
+            {num(form.revisedGross) > 0 && num(row.currentGross) > 0 ? ` Increment: ${money(num(form.revisedGross) - num(row.currentGross))} a month on the gross.` : ''}
           </div>
         </div>
       )}
@@ -890,7 +870,7 @@ function Increments() {
           <table>
             <thead><tr>
               <th style={{ width: 30 }}></th><th style={{ minWidth: 150 }}>Employee name</th><th>Designation</th><th>Date of joining</th>
-              <th style={{ textAlign: 'right' }}>Current CTC</th><th>Last increment date</th><th style={{ textAlign: 'right' }}>Last increment amount</th>
+              <th style={{ textAlign: 'right' }}>Current gross</th><th>Last increment date</th><th style={{ textAlign: 'right' }}>Last increment amount</th>
               <th>Next increment due on</th><th style={{ width: 170 }}></th>
             </tr></thead>
             <tbody>
@@ -902,11 +882,11 @@ function Increments() {
                         <input type="radio" name="hr-inc" checked={selected === String(r.employeeId)} aria-label={`Select ${r.fullName} for increment`} onChange={() => setSelected(String(r.employeeId))} />
                       </td>
                       <td style={{ fontWeight: 600 }}>{r.fullName} <span className="tag tb" style={{ fontSize: 9, marginLeft: 4 }}>{r.empCode}</span>
-                        {r.pendingIncrement ? <div style={{ fontSize: 10, color: '#B7770D' }}>revised to {money(r.pendingIncrement.ctc)} from {fmtDate(r.pendingIncrement.effectiveFrom)}</div> : null}
+                        {r.pendingIncrement ? <div style={{ fontSize: 10, color: '#B7770D' }}>revised to {money(r.pendingIncrement.gross ?? r.pendingIncrement.ctc)} from {fmtDate(r.pendingIncrement.effectiveFrom)}</div> : null}
                       </td>
                       <td style={{ fontSize: 11 }}>{nn(r.designation)}</td>
                       <td style={{ fontSize: 11 }}>{r.joiningDate ? fmtDate(r.joiningDate) : '-'}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 600 }}>{money(r.currentCtc)}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 600 }}>{r.currentGross != null ? money(r.currentGross) : r.currentCtc != null ? <span style={{ color: 'var(--i3)', fontWeight: 400 }} title="Only the old CTC is on file">CTC {money(r.currentCtc)}</span> : '-'}</td>
                       <td style={{ fontSize: 11 }}>{r.lastIncrementDate ? fmtDate(r.lastIncrementDate) : '-'}</td>
                       <td style={{ textAlign: 'right', fontSize: 11 }}>{r.lastIncrementAmount != null ? money(r.lastIncrementAmount) : '-'}</td>
                       <td style={{ fontSize: 11 }}>{r.nextIncrementDue ? <>{fmtDate(r.nextIncrementDue)} · {daysCell(daysSince(r.nextIncrementDue), { future: true })}</> : '-'}</td>
@@ -940,7 +920,7 @@ function SalaryHistory({ emp, onClose }) {
         <Problem error={hist.error} />
         <div className="tw sy" style={{ maxHeight: 420 }}>
           <table>
-            <thead><tr><th>#</th><th>What</th><th>Effective from</th><th style={{ textAlign: 'right' }}>CTC</th><th style={{ textAlign: 'right' }}>Take-home</th><th style={{ textAlign: 'right' }}>APB</th><th style={{ textAlign: 'right' }}>Cash</th><th style={{ textAlign: 'right' }}>Increment</th></tr></thead>
+            <thead><tr><th>#</th><th>What</th><th>Effective from</th><th style={{ textAlign: 'right' }}>Gross</th><th style={{ textAlign: 'right' }}>Special</th><th style={{ textAlign: 'right' }}>APB</th><th style={{ textAlign: 'right' }}>Cash</th><th style={{ textAlign: 'right' }}>Increment</th></tr></thead>
             <tbody>
               {hist.loading ? <tr><td colSpan={8} style={{ textAlign: 'center', padding: 14 }}>Loading…</td></tr>
                 : rows.length === 0 ? <tr><td colSpan={8} style={{ textAlign: 'center', padding: 14, color: 'var(--i3)' }}>No salary recorded yet</td></tr>
@@ -949,8 +929,8 @@ function SalaryHistory({ emp, onClose }) {
                       <td>{i + 1}</td>
                       <td style={{ fontSize: 11 }}>{s.kind === 'JOINING' || i === 0 ? 'At joining' : `Increment ${i}`}</td>
                       <td style={{ fontSize: 11 }}>{s.effectiveFrom ? fmtDate(s.effectiveFrom) : '-'}</td>
-                      <td style={{ textAlign: 'right' }}>{money(s.ctc)}</td>
-                      <td style={{ textAlign: 'right' }}>{money(s.takeHome)}</td>
+                      <td style={{ textAlign: 'right' }}>{s.gross != null ? money(s.gross) : s.ctc != null ? <span style={{ color: 'var(--i3)' }} title="Recorded as CTC before the gross-based salary">CTC {money(s.ctc)}</span> : '-'}</td>
+                      <td style={{ textAlign: 'right' }}>{money(s.special)}</td>
                       <td style={{ textAlign: 'right' }}>{money(s.apb)}</td>
                       <td style={{ textAlign: 'right' }}>{money(s.monthlyCash)}</td>
                       <td style={{ textAlign: 'right', color: 'var(--g)' }}>{s.incrementAmount != null && s.kind !== 'JOINING' ? '+' + money(s.incrementAmount) : '-'}</td>
@@ -995,9 +975,12 @@ function Bonus() {
         <span style={{ flex: 1 }} />
         <button className="btn btn-s" onClick={list.reload}>↻ Refresh</button>
       </div>
+      <div className="al al-y" style={{ fontSize: 12 }}>
+        The annual performance bonus (APB) set on each salary is now paid under <b>Salary processing → APB</b>.
+        The paid figures here come from salary runs before December 2026 and no longer change.
+      </div>
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
       <Problem error={list.error} />
-      <div className="pg-sub" style={{ marginTop: 0 }}>Paid and pending are worked out from the bonus included in finalised salary runs this year. The payout month decides when the salary sheet suggests it.</div>
       <div className="tw sy" style={{ maxHeight: 'calc(100vh - 340px)' }}>
         <table>
           <thead><tr>
@@ -1035,146 +1018,8 @@ function Bonus() {
   );
 }
 
-/* ─────────────────────────── Leave details ─────────────────────────── */
-function Leave() {
-  const [status, setStatus] = useState('Pending');
-  const [msg, setMsg] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [comments, setComments] = useState({});
-  const [draft, setDraft] = useState({ employeeId: '', leaveTypeId: '', fromDate: today(), toDate: today(), reason: '' });
-
-  const reqs = useHr(() => hrApi.listLeaveRequests(status ? { status } : {}), [status], []);
-  const emps = useHr(() => hrApi.listEmployees({ current: 1 }), [], []);
-  const types = useHr(() => hrApi.listLeaveTypes({ active: 1 }), [], []);
-  const flash = (t, text) => { setMsg({ t, text }); if (t === 'g') setTimeout(() => setMsg(null), 3500); };
-
-  // Inclusive day count, matching the server's default when `days` is omitted.
-  const days = useMemo(() => {
-    if (!draft.fromDate || !draft.toDate) return 0;
-    const a = new Date(draft.fromDate + 'T00:00:00');
-    const b = new Date(draft.toDate + 'T00:00:00');
-    if (Number.isNaN(a) || Number.isNaN(b) || b < a) return 0;
-    return Math.round((b - a) / 86400000) + 1;
-  }, [draft.fromDate, draft.toDate]);
-  const emp = (emps.data || []).find((e) => String(e.id) === String(draft.employeeId));
-  const remaining = emp ? num(emp.leavesRemaining ?? emp.leavesEntitled) : null;
-  const lop = emp && days > 0 && remaining != null && days > remaining;
-
-  async function apply() {
-    if (!draft.employeeId) { flash('r', 'Choose an employee.'); return; }
-    if (!days) { flash('r', 'To date cannot be before From date.'); return; }
-    setBusy(true);
-    try {
-      await hrApi.createLeaveRequest(draft);
-      setDraft({ employeeId: '', leaveTypeId: '', fromDate: today(), toDate: today(), reason: '' });
-      flash('g', lop ? '✅ Leave request submitted — beyond the entitlement, so it is loss of pay.' : '✅ Leave request submitted.');
-      reqs.reload(); emps.reload();
-    } catch (e) { flash('r', err(e)); } finally { setBusy(false); }
-  }
-  async function decide(row, approve) {
-    const comment = (comments[row.id] || '').trim();
-    setBusy(true);
-    try {
-      await (approve ? hrApi.approveLeave(row.id, comment) : hrApi.rejectLeave(row.id, comment));
-      setComments((c) => { const n = { ...c }; delete n[row.id]; return n; });
-      flash('g', `✅ Request ${approve ? 'approved' : 'rejected'}.`);
-      reqs.reload(); emps.reload();
-    } catch (e) { flash('r', err(e)); } finally { setBusy(false); }
-  }
-  function exportSheet() {
-    const rows = reqs.data || [];
-    if (!rows.length) { flash('y', 'No requests to put on the sheet.'); return; }
-    const header = ['Employee ID', 'Employee name', 'Leaves available', 'Leave from', 'Leave to', 'Days requested', 'Reason', 'Loss of pay', 'Status', 'Reporting manager signature'];
-    const body = rows.map((r) => [r.empCode || '', r.employeeName || '', r.leavesRemaining ?? '', r.fromDate || '', r.toDate || '', num(r.days), r.reason || '', r.lop ? 'Yes' : 'No', r.status || '', '']);
-    exportAOA([header, ...body], `Leave_Sheet_${today()}.xlsx`, 'Leaves');
-    flash('g', `Exported ${rows.length} request(s) for the reporting manager to sign.`);
-  }
-
-  return (
-    <>
-      <div className="card">
-        <div className="ctitle">Leave request</div>
-        {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
-        <div className="g4" style={{ alignItems: 'end' }}>
-          <Select label="Employee" v={draft.employeeId} on={(v) => setDraft({ ...draft, employeeId: v })}
-            opts={(emps.data || []).map((e) => ({ v: e.id, l: `${e.empCode} — ${e.fullName}` }))} />
-          <Select label="Leave Type" v={draft.leaveTypeId} on={(v) => setDraft({ ...draft, leaveTypeId: v })}
-            opts={(types.data || []).map((t) => ({ v: t.id, l: t.name }))} />
-          <Field label="From" type="date" v={draft.fromDate} on={(v) => setDraft({ ...draft, fromDate: v })} />
-          <Field label="To" type="date" v={draft.toDate} on={(v) => setDraft({ ...draft, toDate: v })} />
-        </div>
-        <div className="fg"><label>Reason</label><input value={draft.reason} aria-label="Reason" onChange={(e) => setDraft({ ...draft, reason: e.target.value })} /></div>
-        <div className="fbar">
-          <span style={{ fontSize: 12, color: 'var(--i2)' }}>
-            {days ? `${days} day${days === 1 ? '' : 's'}` : 'Check the dates'}
-            {emp ? ` · ${inr(remaining)} leave${remaining === 1 ? '' : 's'} available` : ''}
-            {lop ? <strong style={{ color: 'var(--red)' }}> · beyond the entitlement — loss of pay</strong> : null}
-          </span>
-          <span style={{ flex: 1 }} />
-          <button className="btn btn-g" onClick={apply} disabled={busy}>Submit request</button>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="fbar">
-          <div className="ctitle" style={{ margin: 0 }}>Leave requests <span className="tag tgr">{(reqs.data || []).length}</span></div>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter leave by status">
-            <option value="Pending">Pending</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
-            <option value="">All</option>
-          </select>
-          <span style={{ flex: 1 }} />
-          <button className="btn btn-s" onClick={exportSheet} aria-label="Download leave sheet">⬇ Download for signature</button>
-        </div>
-        <Problem error={reqs.error} />
-        <div className="pg-sub" style={{ marginTop: 0 }}>Once an employee&rsquo;s leaves are used up, further leave is loss of pay and is deducted on that month&rsquo;s salary sheet.</div>
-        <div className="tw sy" style={{ maxHeight: 380 }}>
-          <table>
-            <thead><tr><th>Employee</th><th style={{ textAlign: 'right' }}>Leaves available</th><th>Type</th><th>From</th><th>To</th><th style={{ textAlign: 'right' }}>Days</th><th>Reason</th><th>Status</th><th style={{ width: 190 }}>Decision</th></tr></thead>
-            <tbody>
-              {reqs.loading ? <tr><td colSpan={9} style={{ textAlign: 'center', padding: 16 }}>Loading…</td></tr>
-                : (reqs.data || []).length === 0 ? <tr><td colSpan={9} style={{ textAlign: 'center', padding: 16, color: 'var(--i3)' }}>No requests</td></tr>
-                  : reqs.data.map((r) => (
-                    <tr key={r.id}>
-                      <td style={{ fontWeight: 600 }}>{r.employeeName || r.employeeId}</td>
-                      <td style={{ textAlign: 'right', fontSize: 11 }}>{r.leavesRemaining != null ? inr(r.leavesRemaining) : '-'}</td>
-                      <td style={{ fontSize: 11 }}>{r.leaveTypeName || r.leaveType || '-'}</td>
-                      <td style={{ fontSize: 11 }}>{r.fromDate ? fmtDate(r.fromDate) : '-'}</td>
-                      <td style={{ fontSize: 11 }}>{r.toDate ? fmtDate(r.toDate) : '-'}</td>
-                      <td style={{ textAlign: 'right' }}>{inr(r.days)}{r.lop ? <span className="tag tr" style={{ fontSize: 9, marginLeft: 4 }} title="Beyond the entitlement">LOP</span> : null}</td>
-                      <td style={{ fontSize: 11 }}>{r.reason || '-'}</td>
-                      <td><span className={'tag ' + (r.status === 'Approved' ? 'tgr' : r.status === 'Rejected' ? 'tr' : 'ty')}>{r.status}</span></td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        {r.status === 'Pending' ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 160 }}>
-                            <input value={comments[r.id] || ''} placeholder="Comment (optional)" aria-label={`Comment for leave ${r.id}`}
-                              style={{ height: 24, fontSize: 11 }} onChange={(ev) => setComments((c) => ({ ...c, [r.id]: ev.target.value }))} />
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              <button className="btn btn-g" style={{ height: 24, fontSize: 11, padding: '0 8px' }} disabled={busy} aria-label={`Approve leave ${r.id}`} onClick={() => decide(r, true)}>Approve</button>
-                              <button className="btn btn-s" style={{ height: 24, fontSize: 11, padding: '0 8px', color: 'var(--red)' }} disabled={busy} aria-label={`Reject leave ${r.id}`} onClick={() => decide(r, false)}>Reject</button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: 11 }}>
-                            <div style={{ fontWeight: 600 }}>{r.approver || '-'}</div>
-                            {r.approverComment ? <div style={{ color: 'var(--i3)' }}>{r.approverComment}</div> : null}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <LeaveTypes />
-    </>
-  );
-}
-
-/** Leave types stay editable here — a small master, kept next to the requests it classifies. */
-function LeaveTypes() {
+/* ─────────────────────────── Leave types (under Leave details) ─────────────────────────── */
+export function LeaveTypes() {
   const list = useHr(() => hrApi.listLeaveTypes({ includeInactive: 1 }), [], []);
   const [name, setName] = useState('');
   const [daysDefault, setDaysDefault] = useState('');
@@ -1215,6 +1060,14 @@ function LeaveTypes() {
 }
 
 /* ─────────────────────────── Admin details ─────────────────────────── */
+/** "3 of 4 back" next to the clearance button, from the employee row's equipment / access. */
+function clearState(e) {
+  const all = [...(e.assets || []).map((a) => !!a.returned), ...(e.access || []).map((a) => !!a.disabled)];
+  if (!all.length) return <span style={{ fontSize: 10, color: 'var(--i3)', marginLeft: 6 }}>nothing to return</span>;
+  const ok = all.filter(Boolean).length;
+  return <span style={{ fontSize: 10, marginLeft: 6, fontWeight: 700, color: ok === all.length ? '#1e7e34' : '#b45309' }}>{ok === all.length ? '✓ all clear' : `${ok} of ${all.length} cleared`}</span>;
+}
+
 function Admin() {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -1235,16 +1088,6 @@ function Admin() {
     try { await hrApi.setExit(e.id, { left: false }); flash('g', `✅ ${e.fullName} is current again.`); emps.reload(); }
     catch (x) { flash('r', err(x)); } finally { setBusy(false); }
   }
-  async function confirmLeft() {
-    if (!leaving.leftReason) { flash('r', 'Say why the employee left.'); return; }
-    setBusy(true);
-    try {
-      const r = await hrApi.setExit(leaving.emp.id, { left: true, lastWorkingDay: leaving.lastWorkingDay, leftReason: leaving.leftReason });
-      flash('g', `✅ ${leaving.emp.fullName} marked as left on ${fmtDate(leaving.lastWorkingDay)} — ${r && r.experienceText ? r.experienceText : experienceText(leaving.emp.joiningDate, leaving.lastWorkingDay)} with the company.`);
-      setLeaving(null); emps.reload();
-    } catch (x) { flash('r', err(x)); } finally { setBusy(false); }
-  }
-
   return (
     <>
       <div className="card">
@@ -1260,28 +1103,11 @@ function Admin() {
         </div>
         {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
         <Problem error={emps.error} />
+        {/* HRMS: marking as left is the exit checklist — equipment returned, logins
+            disabled, every task handed over; the letters follow once all is Yes. */}
         {leaving && (
-          <div className="al al-y">
-            <div style={{ fontWeight: 700, marginBottom: 6 }}>Marking {leaving.emp.fullName} as left</div>
-            <div className="g4" style={{ alignItems: 'end' }}>
-              <Field label="Last working day" type="date" v={leaving.lastWorkingDay} on={(v) => setLeaving({ ...leaving, lastWorkingDay: v })} />
-              <div className="fg"><label>Total experience</label>
-                <div style={{ fontSize: 13, fontWeight: 600 }} aria-label="Experience">{experienceText(leaving.emp.joiningDate, leaving.lastWorkingDay)}</div>
-              </div>
-              <div className="fg" style={{ gridColumn: 'span 2' }}><label>Reason</label>
-                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12 }}>
-                  {reasons.map((r) => (
-                    <label key={r} className="cb"><input type="radio" name="left-reason" value={r} checked={leaving.leftReason === r} aria-label={r} onChange={() => setLeaving({ ...leaving, leftReason: r })} /><span>{r}</span></label>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="fbar" style={{ marginBottom: 0 }}>
-              <span style={{ flex: 1 }} />
-              <button className="btn btn-s" onClick={() => setLeaving(null)}>Cancel</button>
-              <button className="btn btn-r" onClick={confirmLeft} disabled={busy}>Confirm — mark as left</button>
-            </div>
-          </div>
+          <ExitChecklist emp={leaving.emp} reasons={reasons} onClose={() => setLeaving(null)}
+            onDone={(r) => { emps.reload(); if (r && r.fullName) flash('g', `✅ ${r.fullName} marked as left.`); }} />
         )}
         <div className="tw sy" style={{ maxHeight: 'calc(100vh - 360px)' }}>
           <table>
@@ -1319,10 +1145,10 @@ function Admin() {
           <table>
             <thead><tr>
               <th style={{ minWidth: 160 }}>Employee</th><th>Department</th><th>Designation</th><th>Date of joining</th>
-              <th>Last working day</th><th>Experience</th><th>Reason</th><th>Status</th>
+              <th>Last working day</th><th>Experience</th><th>Reason</th><th>Status</th><th>Exit clearance</th>
             </tr></thead>
             <tbody>
-              {left.length === 0 ? <tr><td colSpan={8} style={{ textAlign: 'center', padding: 16, color: 'var(--i3)' }}>Nobody has left</td></tr>
+              {left.length === 0 ? <tr><td colSpan={9} style={{ textAlign: 'center', padding: 16, color: 'var(--i3)' }}>Nobody has left</td></tr>
                 : left.map((e) => (
                   <tr key={e.id}>
                     <td style={{ fontWeight: 600 }}>{e.fullName} <span className="tag tb" style={{ fontSize: 9, marginLeft: 4 }}>{e.empCode}</span></td>
@@ -1333,6 +1159,10 @@ function Admin() {
                     <td style={{ fontSize: 11 }}>{experienceText(e.joiningDate, e.exitDate)}</td>
                     <td style={{ fontSize: 11 }}>{e.leftReason || '-'}</td>
                     <td><span className="tag tr" style={{ fontSize: 9 }}>{e.status}</span></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <ClearanceButton emp={e} onChanged={emps.reload} />
+                      {clearState(e)}
+                    </td>
                   </tr>
                 ))}
             </tbody>
@@ -1414,6 +1244,3 @@ function Audit() {
   );
 }
 
-// Modal chrome for the salary-history pop-up — mirrors the app's other overlays.
-const ovlStyle = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 9600, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflow: 'auto', padding: '32px 12px' };
-const sheetStyle = { background: 'var(--wh)', borderRadius: 12, maxWidth: 820, width: '100%', padding: '20px 22px', boxShadow: '0 20px 60px rgba(0,0,0,.3)', margin: 'auto' };

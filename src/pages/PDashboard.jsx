@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useData } from '../data.jsx';
 import { useAuth } from '../auth.jsx';
 import { masterApi, purchaseApi } from '../api.js';
@@ -16,6 +16,7 @@ import { EMPTY_PO_FILTERS, filterPoLines, flattenPoLines, groupByPo, isOpenPo, p
 import { OnHand } from './Stores.jsx';
 import { jssOfItem, producedItems } from '../lib/productionItems.js';
 import { linkedByHand, setLink, specialtiesFor, usedUnder } from '../lib/specialtyLinks.js';
+import { allSpecialtiesOf, allSubGroupsOf, materialTypesOf, subGroupIndex, subGroupsIn, taxonomyOf } from '../lib/materialTaxonomy.js';
 
 // Native port of the legacy Purchase Admin ("P Dashboard") — a tabbed admin page
 // over module 6 (purchase) and module 8 (scrap). Ported from index.html:
@@ -151,7 +152,17 @@ const TABS = [
 
 /** Purchase Admin — P Dashboard. Native port of the legacy purchadmin tab. */
 export default function PDashboard() {
-  const [tab, setTab] = useState('po');
+  const [tab, setTabRaw] = useState('po');
+  // 19.12: suppliers added on the ASL tab "vanished" after a visit to the Item Master —
+  // leaving the tab threw away whatever had not been saved, without a word.
+  const aslDirty = useRef(false);
+  const setTab = (k) => {
+    if (k === tab) return;
+    if (tab === 'asl' && aslDirty.current
+      && !window.confirm('The Approved Supplier List has changes that are not saved yet.\n\nLeave this tab and lose them? (Cancel, then click “💾 Save ASL” to keep them.)')) return;
+    aslDirty.current = false;
+    setTabRaw(k);
+  };
   return (
     <div id="app">
       <div className="pg-ttl">📦 P Dashboard</div>
@@ -162,7 +173,7 @@ export default function PDashboard() {
         ))}
       </div>
       {tab === 'po' && <POTracking />}
-      {tab === 'asl' && <ASLEditor />}
+      {tab === 'asl' && <ASLEditor onDirty={(d) => { aslDirty.current = d; }} />}
       {tab === 'im' && <ItemMaster />}
       {tab === 'stock' && <StockOnHandTab />}
       {tab === 'price' && <PriceTrends />}
@@ -417,6 +428,17 @@ const ASL_ITEM_COLS = [
   { k: 'basicPrice', label: 'Basic Price', w: 90, numeric: true }, { k: 'moq', label: 'MOQ', w: 80 }, { k: 'leadTime', label: 'Lead Time', w: 90 },
 ];
 const GKEY = (r) => r.company || '(unnamed supplier)';
+// 28.12: one item is linked to one supplier ONCE. Case and stray spaces do not make
+// a second item or a second supplier; a row without a code is not a link yet.
+const aslLinkKey = (r) => {
+  const code = String((r && r.itemCode) || '').trim().toLowerCase();
+  return code ? JSON.stringify([GKEY(r).trim().toLowerCase(), code]) : '';
+};
+const aslLinkCounts = (rows) => {
+  const n = new Map();
+  rows.forEach((r) => { const k = aslLinkKey(r); if (k) n.set(k, (n.get(k) || 0) + 1); });
+  return n;
+};
 // Item-level fields on an ASL row (identity + commercials). Blanking these — instead of
 // dropping the row — is how a supplier survives losing its last item: the group, its
 // details and its certifications all live on the rows themselves.
@@ -458,10 +480,21 @@ const blankSupplier = () => ({ company: '', contact: '', phone: '', contact2: ''
 const supLabel = { fontSize: 11.5, color: 'var(--i2)', fontWeight: 700, display: 'block', marginBottom: 2 };
 const supInput = { width: '100%', fontSize: 13, height: 32 };
 
-function ASLEditor() {
+function ASLEditor({ onDirty } = {}) {
   const { mods, save } = useData();
   const purchase = mods.purchase || {};
-  const [rows, setRows] = useState(() => clone(arr(purchase.asl)));
+  const [rows, setRowsRaw] = useState(() => clone(arr(purchase.asl)));
+  // Every edit marks the list unsaved until it is persisted; the P Dashboard asks
+  // before the tab is left, and the browser before the page is closed.
+  const [dirty, setDirty] = useState(false);
+  const setRows = useCallback((u) => { setRowsRaw(u); setDirty(true); }, []);
+  useEffect(() => { if (onDirty) onDirty(dirty); }, [dirty, onDirty]);
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const [q, setQ] = useState('');
   const [statFil, setStatFil] = useState('');
   const [busy, setBusy] = useState(false);
@@ -524,6 +557,19 @@ function ASLEditor() {
     }));
   }
 
+  // 28.12: the same item twice under one supplier. Every such row is marked, but only
+  // a duplicate that is NEW since the last save stops saving — one stored before this
+  // rule must not lock the whole list; it stays marked until somebody removes it.
+  const linkCounts = useMemo(() => aslLinkCounts(rows), [rows]);
+  const isDuplicate = (r) => (linkCounts.get(aslLinkKey(r)) || 0) > 1;
+  function refuseDuplicates() {
+    const stored = aslLinkCounts(arr(purchase.asl));
+    const bad = rows.find((r) => isDuplicate(r) && linkCounts.get(aslLinkKey(r)) > (stored.get(aslLinkKey(r)) || 0));
+    if (!bad) return false;
+    flash('r', `Not saved — item ${String(bad.itemCode).trim()} is already linked to ${GKEY(bad)}. Remove the duplicate line or change its item code.`);
+    return true;
+  }
+
   const rowMatches = (r) => {
     if (statFil && (r.status || 'Active') !== statFil) return false;
     if (!q) return true;
@@ -540,8 +586,12 @@ function ASLEditor() {
       row.company = first.company || '';
       ASL_SUP_FIELDS.forEach((f) => { row[f] = first[f] || ''; });
       // The blank row goes on TOP of the supplier's list — entry happens at eye
-      // level instead of below a long item table.
-      return at >= 0 ? [...rs.slice(0, at), row, ...rs.slice(at)] : [...rs, row];
+      // level instead of below a long item table. Certifications are read off the
+      // group's first row, so they move up with it.
+      if (at < 0) return [...rs, row];
+      if (Array.isArray(first.certs)) row.certs = first.certs;
+      const { certs: _moved, ...rest } = first;
+      return [...rs.slice(0, at), row, rest, ...rs.slice(at + 1)];
     });
   }
   function removeRow(idx) {
@@ -570,19 +620,20 @@ function ASLEditor() {
     flash('g', `✓ ${company} removed. Click “Save ASL” to persist.`);
   }
 
+  // Persist the given list (the whole ASL) — shared by "Save ASL" and "Save Supplier".
+  async function persist(list) {
+    const cleaned = list.map((r) => ({ ...r, basicPrice: r.basicPrice === '' || r.basicPrice == null ? '' : num(r.basicPrice) }));
+    const identities = identityByCode(cleaned, { onlyFilled: true });
+    const nextExtra = applyIdentity(arr(purchase.itemsExtra), identities);
+    await save('purchase', { ...purchase, asl: cleaned, itemsExtra: nextExtra });
+    setDirty(false);
+  }
+
   async function saveAll() {
+    if (refuseDuplicates()) return;
     setBusy(true);
     try {
-      const cleaned = rows.map((r) => ({ ...r, basicPrice: r.basicPrice === '' || r.basicPrice == null ? '' : num(r.basicPrice) }));
-      // An item's identity edited HERE has to reach the Item Master too. Without it the
-      // edit looked saved and changed nothing downstream: the item sync reads
-      // itemsExtra first, so the Item Master's older copy kept winning in the Stores
-      // GRN, the stock list and the BOM. Only fields this row actually carries are
-      // pushed across, so a supplier row that never held (say) a department cannot
-      // blank the one the Item Master knows.
-      const identities = identityByCode(cleaned, { onlyFilled: true });
-      const nextExtra = applyIdentity(arr(purchase.itemsExtra), identities);
-      await save('purchase', { ...purchase, asl: cleaned, itemsExtra: nextExtra });
+      await persist(rows);
       flash('g', '✓ Approved Supplier List saved.');
     } catch (e) { flash('r', 'Save failed: ' + e.message); } finally { setBusy(false); }
   }
@@ -601,18 +652,29 @@ function ASLEditor() {
   }
 
   // ── Add New Supplier ──
-  function saveNewSupplier() {
+  async function saveNewSupplier() {
     const name = String(newSup.company || '').trim();
     if (!name) { flash('r', 'Company name is required.'); return; }
     if (groups.some((g) => g.company.toLowerCase() === name.toLowerCase())) { flash('r', `"${name}" already exists — add items to it instead.`); return; }
+    if (refuseDuplicates()) return;
     const row = blankSupplier();
     row.company = name;
     ASL_SUP_FIELDS.forEach((f) => { row[f] = String(newSup[f] || '').trim(); });
     if (newCerts.length) row.certs = newCerts.slice();
-    setRows((rs) => [row, ...rs]); // new supplier group appears at the top
-    setNewOpen(false); setNewSup(blankSupplier()); setNewCerts([]);
-    setCollapsed((c) => ({ ...c, [name]: false }));
-    flash('g', `✓ ${name} added — add its items below, then Save ASL.`);
+    // 19.12: "Save Supplier" SAVES — it used to only put the supplier on screen and
+    // wait for "Save ASL", so a supplier added and then left behind for the Item
+    // Master was gone. The new group appears at the top.
+    const next = [row, ...rows];
+    setRows(next);
+    setBusy(true);
+    try {
+      await persist(next);
+      setNewOpen(false); setNewSup(blankSupplier()); setNewCerts([]);
+      setCollapsed((c) => ({ ...c, [name]: false }));
+      flash('g', `✓ ${name} saved to the Approved Supplier List. Add its items below and click “Save ASL”.`);
+    } catch (e) {
+      flash('r', `${name} could not be saved: ${e.message} — it is on screen; click “Save ASL” to try again.`);
+    } finally { setBusy(false); }
   }
   async function pickNewCerts(fileList) {
     const { docs, errors } = await readAttachments(fileList);
@@ -623,6 +685,7 @@ function ASLEditor() {
   // ── Certifications (stored on the group's first row) ──
   const certsFor = (company) => { const r = rows.find((x) => GKEY(x) === company); return r && Array.isArray(r.certs) ? r.certs : []; };
   async function addCerts(company, fileList) {
+    if (refuseDuplicates()) return;   // attaching saves the whole list
     const { docs, errors } = await readAttachments(fileList);
     if (errors.length) flash('r', errors.join(' '));
     if (!docs.length) return;
@@ -630,17 +693,18 @@ function ASLEditor() {
     if (idx < 0) return;
     const next = rows.map((r, j) => (j === idx ? { ...r, certs: [...arr(r.certs), ...docs] } : r));
     setRows(next);
-    try { await save('purchase', { ...purchase, asl: next }); flash('g', `✓ ${docs.length} document(s) attached.`); }
+    try { await save('purchase', { ...purchase, asl: next }); setDirty(false); flash('g', `✓ ${docs.length} document(s) attached.`); }
     catch (e) { flash('r', 'Save failed: ' + e.message); }
   }
   async function deleteCert(company, ci) {
+    if (refuseDuplicates()) return;
     const idx = rows.findIndex((r) => GKEY(r) === company);
     if (idx < 0) return;
     const cur = arr(rows[idx].certs);
     if (!window.confirm(`Remove "${cur[ci] ? cur[ci].name : 'this document'}"?`)) return;
     const next = rows.map((r, j) => (j === idx ? { ...r, certs: arr(r.certs).filter((_, k) => k !== ci) } : r));
     setRows(next);
-    try { await save('purchase', { ...purchase, asl: next }); flash('g', '✓ Document removed.'); }
+    try { await save('purchase', { ...purchase, asl: next }); setDirty(false); flash('g', '✓ Document removed.'); }
     catch (e) { flash('r', 'Save failed: ' + e.message); }
   }
 
@@ -652,9 +716,13 @@ function ASLEditor() {
     c.k === 'itemCode' ? (
       // Dropdown of known codes; picking (or typing) an existing one pulls the
       // item's identity into the row automatically.
-      <input list="asl-item-codes" value={r.itemCode ?? ''} placeholder="type to search…"
-        aria-label={`Item code row ${idx + 1}`}
-        onChange={(e) => setItemCode(idx, e.target.value)} style={{ minWidth: c.w }} />
+      <>
+        <input type="text" list="asl-item-codes" value={r.itemCode ?? ''} placeholder="type to search…"
+          aria-label={`Item code row ${idx + 1}`} aria-invalid={isDuplicate(r) || undefined}
+          onChange={(e) => setItemCode(idx, e.target.value)}
+          style={{ minWidth: c.w, ...(isDuplicate(r) ? { borderColor: 'var(--red)' } : null) }} />
+        {isDuplicate(r) && <div role="alert" style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--red)', marginTop: 2 }}>Already linked to this supplier</div>}
+      </>
     ) : ASL_EDITABLE.has(c.k) ? (
       <input type={c.numeric ? 'number' : 'text'} step={c.numeric ? '0.01' : undefined} value={r[c.k] ?? ''}
         onChange={(e) => setItemCell(idx, c.k, e.target.value)} style={{ minWidth: c.w, ...(c.numeric ? rt : null) }} />
@@ -676,6 +744,7 @@ function ASLEditor() {
         <span style={{ flex: 1 }} />
         <button className="btn btn-s" onClick={() => setNewOpen((o) => !o)}>{newOpen ? '✕ Cancel' : '＋ Add Supplier'}</button>
         <button className="btn btn-s" onClick={exportXlsx} disabled={!rows.length}>⬇ Export Excel</button>
+        {dirty && <span className="tag ty" role="status" aria-label="Unsaved changes">● Unsaved changes</span>}
         <button className="btn btn-g" onClick={saveAll} disabled={busy}>{busy ? 'Saving…' : '💾 Save ASL'}</button>
       </div>
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
@@ -702,7 +771,7 @@ function ASLEditor() {
                     {f.select.map((v) => <option key={v} value={v}>{v}</option>)}
                   </select>
                 ) : (
-                  <input value={newSup[f.k] ?? ''} onChange={(e) => setNewSup((s) => ({ ...s, [f.k]: e.target.value }))} style={supInput} />
+                  <input value={newSup[f.k] ?? ''} aria-label={f.label} onChange={(e) => setNewSup((s) => ({ ...s, [f.k]: e.target.value }))} style={supInput} />
                 )}
               </div>
             ))}
@@ -722,7 +791,7 @@ function ASLEditor() {
             )}
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
-            <button className="btn btn-g" onClick={saveNewSupplier}>💾 Save Supplier</button>
+            <button className="btn btn-g" onClick={saveNewSupplier} disabled={busy}>{busy ? 'Saving…' : '💾 Save Supplier'}</button>
           </div>
         </div>
       )}
@@ -737,7 +806,9 @@ function ASLEditor() {
         const activeN = g.idxs.filter((i) => (rows[i].status || 'Active') === 'Active').length;
         const summary = [first.contact, first.phone, first.paymentTerms, first.transportCharges ? 'Transport: ' + first.transportCharges : ''].filter(Boolean).join(' · ');
         return (
-          <div key={g.company} style={{ background: 'var(--wh)', border: '1px solid var(--bd)', borderLeft: '3px solid var(--blu)', borderRadius: 6, marginBottom: 6, overflow: 'hidden' }}>
+          // 19.12: keyed by the group's first row, NOT its name — typing in Company Name
+          // renamed the key on every letter, the box was rebuilt and the cursor fell out.
+          <div key={`grp-${g.idxs[0]}`} style={{ background: 'var(--wh)', border: '1px solid var(--bd)', borderLeft: '3px solid var(--blu)', borderRadius: 6, marginBottom: 6, overflow: 'hidden' }}>
             <div onClick={() => toggleCollapse(g.company)} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 12px', background: 'var(--bg)' }}>
               <span style={{ fontSize: 10, color: 'var(--i3)' }}>{open ? '▼' : '▶'}</span>
               <span style={{ fontWeight: 700, fontSize: 12.5 }}>{g.company}</span>
@@ -762,7 +833,7 @@ function ASLEditor() {
                           {f.select.map((v) => <option key={v} value={v}>{v}</option>)}
                         </select>
                       ) : (
-                        <input value={first[f.k] ?? ''} onChange={(e) => setSupField(g.company, f.k, e.target.value)} style={supInput} />
+                        <input value={first[f.k] ?? ''} aria-label={`${f.label} for supplier ${g.idxs[0]}`} onChange={(e) => setSupField(g.company, f.k, e.target.value)} style={supInput} />
                       )}
                     </div>
                   ))}
@@ -788,6 +859,13 @@ function ASLEditor() {
               </div>
             )}
 
+            {/* 28.12: above the table — the new line lands on top, so the button is there too. */}
+            {open && (
+              <div style={{ padding: '7px 12px', borderTop: '1px solid var(--bd)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <button className="btn btn-s" onClick={() => addItemToGroup(g.company)}>＋ Add Item</button>
+                <span className="pg-sub" style={{ margin: 0 }}>Type a known Item Code to pick it from the dropdown — the row fills itself. The item's identity is edited only in the Item Master tab.</span>
+              </div>
+            )}
             {open && (
               <div className="tw" style={{ overflowX: 'auto' }}>
                 <table style={{ minWidth: 900 }}>
@@ -815,10 +893,6 @@ function ASLEditor() {
                         </tr>
                       );
                     })}
-                    <tr><td colSpan={ASL_ITEM_COLS.length + 2} style={{ padding: 6 }}>
-                      <button className="btn btn-s" onClick={() => addItemToGroup(g.company)}>＋ Add Item</button>
-                      <span className="pg-sub" style={{ margin: '0 0 0 10px', display: 'inline' }}>Type a known Item Code to pick it from the dropdown — the row fills itself. The item's identity is edited only in the Item Master tab.</span>
-                    </td></tr>
                   </tbody>
                 </table>
               </div>
@@ -884,7 +958,7 @@ function SpecialtyLinks({ rows, matTypes, subGroupsByMat, specialties, links, on
   const [sg, setSg] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
-  const sgs = mt ? [...(subGroupsByMat.get(mt) || [])].sort((a, b) => a.localeCompare(b)) : [];
+  const sgs = mt ? subGroupsIn(subGroupsByMat, mt) : [];
   const used = mt && sg ? usedUnder(rows, mt, sg) : {};
   const byHand = mt && sg ? linkedByHand(links, mt, sg).map((v) => v.toLowerCase()) : [];
   async function toggle(sp, on) {
@@ -1023,13 +1097,16 @@ function ItemMaster() {
   const suppliersFor = (code) => [...new Set(asl.filter((r) => r.itemCode === code).map((r) => r.company).filter(Boolean))]; // (imSuppliersFor 6816)
 
   // Filter dropdown options: every material type / sub-group across the whole catalog. (imPopulateFilters)
+  // 23.12: plus the material types / sub groups the Super Admin keeps under Dashboard →
+  // Drop-down selections → Material Types, Sub Groups & Specialities (lib/materialTaxonomy.js).
+  const tax = useMemo(() => taxonomyOf(purchase), [purchase]);
   const matTypes = useMemo(
-    () => [...new Set([...aslItems.map((m) => m.ref.materialType), ...extra.map((r) => r.materialType)].map((v) => String(v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [aslItems, extra],
+    () => materialTypesOf([...aslItems.map((m) => m.ref), ...extra], tax),
+    [aslItems, extra, tax],
   );
   const subGroups = useMemo(
-    () => [...new Set([...aslItems.map((m) => m.ref.subGroup), ...extra.map((r) => r.subGroup)].map((v) => String(v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-    [aslItems, extra],
+    () => allSubGroupsOf([...aslItems.map((m) => m.ref), ...extra], tax),
+    [aslItems, extra, tax],
   );
 
   // Issues 3.1 — the Add/Edit form's pickers.
@@ -1037,21 +1114,13 @@ function ItemMaster() {
   // what already exists, so an item added with a brand-new value simply makes that
   // value available to the next one. No extra master list to keep in step.
   const allRows = useMemo(() => [...aslItems.map((m) => m.ref), ...extra], [aslItems, extra]);
-  const distinct = (key) => [...new Set(allRows.map((r) => String(r[key] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const specialties = useMemo(() => distinct('specialty'), [allRows]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Every speciality items carry, plus any the Super Admin linked to a pair (23.12).
+  const specialties = useMemo(() => allSpecialtiesOf(allRows, purchase.specialtyLinks || {}), [allRows, purchase.specialtyLinks]);
   // Which sub-groups live under each material type (FILM → AF BOPP, …), so the
-  // Sub Group picker narrows to the chosen material instead of listing the lot.
-  const subGroupsByMat = useMemo(() => {
-    const m = new Map();
-    allRows.forEach((r) => {
-      const sg = String(r.subGroup || '').trim();
-      if (!sg) return;
-      const mt = String(r.materialType || '').trim();
-      if (!m.has(mt)) m.set(mt, new Set());
-      m.get(mt).add(sg);
-    });
-    return m;
-  }, [allRows]);
+  // Sub Group picker narrows to the chosen material instead of listing the lot —
+  // from the items AND the Super Admin's links (23.12). Keyed case-insensitively:
+  // read it through subGroupsIn(), never .get().
+  const subGroupsByMat = useMemo(() => subGroupIndex(allRows, tax), [allRows, tax]);
 
   // Issues 2.0: nothing is edited in the table directly. A TOP FORM (like the
   // Add-New-Supplier page) adds items; a radio picks a row to edit in that form.
@@ -1116,7 +1185,7 @@ function ItemMaster() {
   const formSubGroups = useMemo(() => {
     const mt = String(imForm.materialType || '').trim();
     if (!mt || mt === NEW) return subGroups;
-    return [...(subGroupsByMat.get(mt) || [])].sort((a, b) => a.localeCompare(b));
+    return subGroupsIn(subGroupsByMat, mt);
   }, [imForm.materialType, subGroups, subGroupsByMat]);
   // 18.11: the Speciality picker offers only what is linked to the chosen Material
   // Type + Sub Group — by an item already carrying it, or ticked below by hand.
@@ -1133,8 +1202,8 @@ function ItemMaster() {
   function setImMaterialType(v) {
     setImForm((f) => {
       const mt = String(v || '').trim();
-      const allowed = mt && mt !== NEW ? subGroupsByMat.get(mt) : null;
-      const keepSub = !allowed || !f.subGroup || f.subGroup === NEW || allowed.has(f.subGroup);
+      const allowed = mt && mt !== NEW ? subGroupsIn(subGroupsByMat, mt).map((v) => v.toLowerCase()) : null;
+      const keepSub = !allowed || !f.subGroup || f.subGroup === NEW || allowed.includes(String(f.subGroup).trim().toLowerCase());
       return { ...f, materialType: v, subGroup: keepSub ? f.subGroup : '' };
     });
   }
@@ -1377,13 +1446,18 @@ function ItemMaster() {
         <div className="fbar">
           <div className="ctitle" style={{ margin: 0 }}>🗂 Item Master <span className="tag tgr">{extra.length}</span></div>
           <input placeholder="Search item…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select value={matF} onChange={(e) => setMatF(e.target.value)} aria-label="Filter by material type">
+          <select value={matF} onChange={(e) => {
+            const v = e.target.value;
+            setMatF(v);
+            // 23.12: a sub group that is not under the newly chosen type is dropped
+            if (v && subF && !subGroupsIn(subGroupsByMat, v).some((x) => x.toLowerCase() === subF.toLowerCase())) setSubF('');
+          }} aria-label="Filter by material type">
             <option value="">All Material Types</option>
             {matTypes.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
           <select value={subF} onChange={(e) => setSubF(e.target.value)} aria-label="Filter by sub-group">
             <option value="">All Sub-Groups</option>
-            {subGroups.map((t) => <option key={t} value={t}>{t}</option>)}
+            {(matF ? subGroupsIn(subGroupsByMat, matF) : subGroups).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
           <span style={{ flex: 1 }} />
           <button className="btn btn-s" onClick={exportXlsx} disabled={busy}>⬇ Export</button>

@@ -37,7 +37,7 @@ function findRow(oab, so) {
  * Options: conflictOnce { [moduleId]: true } — the next /rest POST to that module
  * returns 409 once (simulating a concurrent writer).
  */
-export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, failRead = {}, role = 'user', user = 'superstar', meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false } = {}) {
+export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, failRead = {}, role = 'user', user = 'superstar', meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false, tasks = null } = {}) {
   const saved = [];
   const versions = {};
   Object.entries(KEY_TO_ID).forEach(([key, id]) => { versions[id] = modules[key] != null ? 1 : 0; });
@@ -66,7 +66,7 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       if (role !== 'superadmin') return res(403, { error: 'Forbidden' });
       return res(200, ['superadmin', 'user', 'padmin', 'plant', 'qc', 'pm', 'scrap', 'purchase', 'sadmin', 'quote',
         'sales', 'hr', 'planner', 'stores', 'ppc', 'mis', 'plan', 'jss',
-        'u1', 'u2', 'account', 'dispatch'].map((r) => ({ role: r })));
+        'u1', 'u2', 'account', 'dispatch', 'employee', 'coordinator'].map((r) => ({ role: r })));
     }
 
     if (u.includes('/api/seq/')) {
@@ -112,6 +112,20 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       entry.packingList = body.packingList || [];
       recordOab('/api/invoices/packing-list', body);
       return res(200, { no: body.no, items: (body.packingList || []).length });
+    }
+
+    // 23.12: Bloomflex's transport cost on a saved invoice — refused where freight was
+    // billed to the customer (Module1Service.setBloomflexFreight). Before the generic POST.
+    if (u.includes('/api/invoices/bloomflex-freight') && method === 'POST') {
+      const entry = ((modules.oab && modules.oab.INV_REG) || []).find((e) => e.no === body.no);
+      if (!entry) return res(404, { status: 404, message: 'No invoice ' + body.no + ' in the register' });
+      const h = entry.header || (entry.header = {});
+      if (!/^\s*bloomflex\s*$/i.test(String(h.freightBorneBy || '')) && num(h.freight) > 0) {
+        return res(409, { status: 409, message: 'Invoice ' + body.no + ' billed freight to the customer' });
+      }
+      h.freight = num(body.freight); h.freightBorneBy = 'Bloomflex';
+      recordOab('/api/invoices/bloomflex-freight', body);
+      return res(200, { no: body.no, freight: h.freight, freightBorneBy: 'Bloomflex' });
     }
 
     // 27.11 Dispatches: mark an invoice Opened — matched before the generic POST.
@@ -349,10 +363,88 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
       })));
     }
 
+    // ── HRMS task desk (/api/tasks/**) — served from the `tasks` fixture. Without one the
+    // login is simply not linked to an employee (GET /me → {linked:false}).
+    if (u.includes('/api/tasks/')) {
+      const path = u.split('/api/tasks/')[1].split('?')[0];
+      const t = tasks || {};
+      if (method === 'GET') {
+        if (path === 'me') return res(200, t.me || { linked: false });
+        if (path === 'board') return t.board ? res(200, t.board) : res(403, { message: 'Your login is not linked to an employee record yet' });
+        if (path === 'score' || /^team\/\d+\/score$/.test(path) || /^admin\/employees\/\d+\/score$/.test(path)) {
+          if (t.scoreCalls) t.scoreCalls.push(path + (u.includes('?') ? '?' + u.split('?')[1] : ''));
+          return res(200, t.score || { from: '2026-12-14', to: '2026-12-20', rows: [], total: { due: 0 } });
+        }
+        if (path === 'team') return res(200, t.team || { reportees: [], delegated: [] });
+        if (path === 'coordinator') return t.coordinator ? res(200, t.coordinator) : res(403, { message: 'forbidden' });
+        if (path === 'goals') return t.goals ? res(200, t.goals) : res(403, { message: 'You are not set up for the 12-week goals' });
+        if (path === 'goals/week') return res(200, t.weekCard || { week: 1, tactics: [] });
+        if (path === 'admin/employees') return t.adminEmployees ? res(200, t.adminEmployees) : res(403, { message: 'forbidden' });
+        if (/^admin\/employees\/\d+$/.test(path)) {
+          const id = Number(path.split('/')[2]);
+          return res(200, (t.adminEmployee && t.adminEmployee[id]) || { employee: { id, goalEligible: false }, tasks: [], scores: {}, goals: { eligible: false, cycle: null, history: [] } });
+        }
+        return res(404, { message: 'No route ' + path });
+      }
+      saved.push({ tasksPath: path, method, body });
+      if (path === 'done') {
+        const r = t.doneResponse || { onTime: true, delayMin: 0, message: 'Wow you completed this task on time today' };
+        if (t.board) {
+          const mark = (o) => (o.taskId === body.taskId && o.dueDate === body.dueDate
+            ? { ...o, status: r.onTime ? 'DONE_ON_TIME' : 'DONE_LATE', onTime: r.onTime, delayMin: r.delayMin, canMark: false } : o);
+          t.board = { ...t.board, todays: (t.board.todays || []).map(mark), overdue: (t.board.overdue || []).filter((o) => !(o.taskId === body.taskId && o.dueDate === body.dueDate)) };
+        }
+        return res(200, r);
+      }
+      if (path === 'delegate') return res(201, { id: 9001, ...body, typeLabel: body.adhoc ? 'Delegated ad hoc' : 'Delegated', status: 'ACTIVE' });
+      if (path === 'goals/week') return res(200, t.goals || {});
+      if (/^admin\/employees\/\d+\/goal$/.test(path)) return res(200, { eligible: !!body.eligible, cycle: body.eligible ? { startDate: body.startDate, currentWeek: 1, endDate: '2027-03-07' } : null, goals: [], history: [] });
+      return res(200, t.goals || { ok: true });
+    }
+
     // ── HR (/api/hr/**) — served from the `hr` fixture when a test supplies one.
     // Without a fixture every HR call 403s, which is what a non-HR role really sees.
     if (u.includes('/api/hr/')) {
       if (!hr) return res(403, { error: 'forbidden' });
+      // Mirror HrExitService.exitCheck: the equipment, the logins, the live tasks and who in
+      // the department can take them; the letters unlock only when every answer is yes.
+      const GONE = ['Left', 'Resigned', 'Terminated', 'Inactive'];
+      const exitCheckOf = (id) => {
+        const emp = (hr.employees || []).find((e) => e.id === id) || {};
+        return {
+          employee: emp, assets: emp.assets || [], access: emp.access || [], login: { username: emp.loginUsername || null },
+          tasks: (hr.tasks || []).filter((x) => x.employeeId === id && x.status !== 'CANCELLED'),
+          reassignTo: (hr.employees || []).filter((e) => e.id !== id && e.departmentId === emp.departmentId && !GONE.includes(e.status)),
+          allClear: [...(emp.assets || []).map((a) => a.returned), ...(emp.access || []).map((a) => a.disabled)].every(Boolean),
+          // Dec 25: who still reports to this person, and whose peer they are — each with who can take over
+          reportees: (hr.employees || []).filter((e) => e.reportingManagerId === id && !GONE.includes(e.status)).map((e) => ({
+            id: e.id, empCode: e.empCode, fullName: e.fullName, department: e.department, designation: e.designation,
+            options: (hr.employees || []).filter((o) => o.id !== id && o.id !== e.id && /manager|head|director/i.test(String(o.designation || '')) && !GONE.includes(o.status)),
+          })),
+          peerOf: (hr.employees || []).filter((e) => e.peerEmployeeId === id && !GONE.includes(e.status)).map((e) => ({
+            id: e.id, empCode: e.empCode, fullName: e.fullName, department: e.department, designation: e.designation,
+            options: (hr.employees || []).filter((o) => o.id !== id && o.id !== e.id && o.departmentId === e.departmentId && !GONE.includes(o.status)),
+          })),
+          // Dec 25: a sales employee's lead lines (hr.salesBook[id]) and who can take them
+          ...(hr.salesBook && hr.salesBook[id] ? { sales: { linked: true, matchedBy: 'linked', ...hr.salesBook[id] } } : {}),
+        };
+      };
+      const compOffsOf = (id) => {
+        const emp = (hr.employees || []).find((e) => e.id === id) || {};
+        const given = (hr.leaveCredits || []).filter((c) => c.employeeId === id && c.code === 'CO');
+        const credited = given.reduce((t, c) => t + Number(c.days || 0), 0);
+        const taken = (hr.compOffTaken || []).filter((t) => t.employeeId === id);
+        const used = taken.reduce((t, c) => t + Number(c.days || 0), 0);
+        return { employee: { id, empCode: emp.empCode, fullName: emp.fullName, department: emp.department, designation: emp.designation, reportingManager: emp.reportingManager || null },
+          given, taken, credited, takenDays: used, available: credited - used };
+      };
+      const applyAnswers = (id, b) => {
+        hr.employees = (hr.employees || []).map((e) => (e.id !== id ? e : {
+          ...e,
+          assets: (e.assets || []).map((a) => { const x = (b.assets || []).find((y) => y.id === a.id); return x ? { ...a, returned: x.returned } : a; }),
+          access: (e.access || []).map((a) => { const x = (b.access || []).find((y) => y.id === a.id); return x ? { ...a, disabled: x.disabled } : a; }),
+        }));
+      };
       const path = u.split('/api/hr/')[1].split('?')[0];
       const query = Object.fromEntries(new URLSearchParams(u.includes('?') ? u.split('?')[1] : ''));
 
@@ -365,6 +457,15 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         if (path === 'advances') return res(200, (hr.advances || []).filter((a) => query.includeClosed || a.status !== 'Closed'));
         if (path === 'payroll') return res(200, hr.payroll || { month: query.month, runId: null, status: 'Preview', lines: [] });
         if (/^employees\/\d+\/salary-history$/.test(path)) return res(200, hr.salaryHistory || []);
+        // HR salaries (Dec 2026): pay settings, leave additions, the attendance grid, the
+        // salary run, APB and statutory dues — served from fixtures the tests supply.
+        if (path === 'pay-settings') return res(200, hr.paySettings || { locations: [], holidays: [] });
+        if (path === 'leave-credits') return res(200, (hr.leaveCredits || []).filter((c) => !query.employeeId || String(c.employeeId) === String(query.employeeId)));
+        if (path === 'attendance') return res(200, hr.attendance || { month: query.month, days: [], employees: [] });
+        if (path === 'salary-run') return res(200, hr.salaryRun || { month: query.month, label: query.month, daysInMonth: 30, lines: [], totals: {} });
+        if (path === 'apb') return res(200, hr.apb || { year: Number(query.year), rows: [] });
+        if (path === 'statutory') return res(200, hr.statutory || { year: Number(query.year), months: [], pfDue: 0, esiDue: 0, ptDue: 0 });
+        if (/^statutory\/\d{4}-\d{2}$/.test(path)) return res(200, hr.statutoryMonth || { month: path.split('/')[1], rows: [] });
         if (/^documents\/\d+\/file$/.test(path)) return res(200, { id: Number(path.split('/')[1]), title: 'aadhaar.pdf', docType: 'Aadhaar', data: 'data:application/pdf;base64,AAAA' });
         if (path === 'meta') {
           return res(200, hr.meta || {
@@ -397,6 +498,12 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
           return res(200, list);
         }
         if (path === 'audit') return res(200, hr.audit || []);
+        // HRMS (Dec 2026) reads
+        if (path === 'manager-options') return res(200, hr.managerOptions || (hr.employees || []).filter((e) => /manager|head|director/i.test(String(e.designation || '')) && String(e.id) !== String(query.excludeId)));
+        if (path === 'peer-options') return res(200, (hr.employees || []).filter((e) => String(e.departmentId) === String(query.departmentId) && String(e.id) !== String(query.excludeId) && !['Left', 'Resigned', 'Terminated', 'Inactive'].includes(e.status)));
+        if (path === 'tasks') return res(200, (hr.tasks || []).filter((x) => x.status !== 'CANCELLED' && (!query.employeeId || String(x.employeeId) === String(query.employeeId))));
+        if (/^employees\/\d+\/exit-check$/.test(path)) return res(200, hr.exitCheck || exitCheckOf(Number(path.split('/')[1])));
+        if (/^employees\/\d+\/comp-offs$/.test(path)) return res(200, compOffsOf(Number(path.split('/')[1])));
         if (/^employees\/\d+\/documents$/.test(path)) return res(200, hr.documents || []);
         // Mirror HrService.getEmployeeProfile: the list row + documents + leave data.
         if (/^employees\/\d+$/.test(path)) {
@@ -450,8 +557,22 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         hr.employees = (hr.employees || []).map((e) => (e.id === id
           ? (body.left ? { ...e, status: 'Left', exitDate: body.lastWorkingDay, leftReason: body.leftReason } : { ...e, status: 'Active', exitDate: null, leftReason: null })
           : e));
+        if (body.left && (hr.tasks || []).some((x) => x.employeeId === id && x.status !== 'CANCELLED') && !(body.reassign || []).length) {
+          return res(400, { message: 'Reassign or cancel every task first' });
+        }
+        (body.reportees || []).forEach((r) => { hr.employees = hr.employees.map((e) => (e.id === r.employeeId ? { ...e, reportingManagerId: r.managerId } : e)); });
+        (body.peers || []).forEach((r) => { hr.employees = hr.employees.map((e) => (e.id === r.employeeId ? { ...e, peerEmployeeId: r.noPeer ? null : r.peerId } : e)); });
+        if (body.left && hr.salesBook && hr.salesBook[id]) {
+          const given = new Map((body.salesLeads || []).map((l) => [l.key, l.repId]));
+          if (hr.salesBook[id].lines.some((l) => !given.get(l.key))) return res(400, { message: 'Give every lead to another sales person first' });
+          hr.salesBook[id] = { ...hr.salesBook[id], status: 'Left', lines: [] };
+        }
+        applyAnswers(id, body);
+        (body.reassign || []).forEach((r) => {
+          hr.tasks = (hr.tasks || []).map((x) => (x.id !== r.taskId ? x : r.cancel ? { ...x, status: 'CANCELLED' } : { ...x, employeeId: r.toEmployeeId }));
+        });
         const emp = hr.employees.find((e) => e.id === id);
-        return res(200, { ...emp, experienceYears: 2.4, experienceText: '2 years 5 months' });
+        return res(200, { ...emp, experienceYears: 2.4, experienceText: '2 years 5 months', clearance: exitCheckOf(id) });
       }
       if (/^employees\/\d+\/increments$/.test(path)) {
         const id = Number(path.split('/')[1]);
@@ -517,6 +638,112 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         const status = path.endsWith('approve') ? 'Approved' : 'Rejected';
         hr.leaveRequests = (hr.leaveRequests || []).map((r) => (r.id === id ? { ...r, status } : r));
         return res(200, { id, status });
+      }
+      // HRMS writes
+      if (/^employees\/\d+\/clearance$/.test(path)) {
+        const id = Number(path.split('/')[1]);
+        applyAnswers(id, body);
+        return res(200, exitCheckOf(id));
+      }
+      if (path === 'leaves' && method === 'POST') {
+        if (hr.bookLeaveError) return res(400, { message: hr.bookLeaveError });
+        const emp = (hr.employees || []).find((e) => e.id === Number(body.employeeId)) || {};
+        const row = { id: (hr.leaveRequests || []).length + 700, employeeId: emp.id, employeeName: emp.fullName, empCode: emp.empCode,
+          leaveType: { CL: 'Casual Leave', EL: 'Earned Leave', LOP: 'Loss of Pay' }[body.kind], leaveCode: body.kind, fromDate: body.fromDate, toDate: body.toDate, days: 1, status: 'Approved', approver: 'hradmin' };
+        hr.leaveRequests = [...(hr.leaveRequests || []), row];
+        const key = body.kind === 'CL' ? 'clAvailable' : body.kind === 'EL' ? 'elAvailable' : null;
+        if (key) hr.employees = (hr.employees || []).map((e) => (e.id === emp.id ? { ...e, [key]: (e[key] || 0) - 1, leavesRemaining: (e.leavesRemaining || 0) - 1 } : e));
+        return res(201, row);
+      }
+      if (/^leave-requests\/\d+\/cancel$/.test(path)) {
+        const id = Number(path.split('/')[1]);
+        hr.leaveRequests = (hr.leaveRequests || []).map((r) => (r.id === id ? { ...r, status: 'Cancelled' } : r));
+        return res(200, { id, status: 'Cancelled' });
+      }
+      if (/^tasks\/\d+$/.test(path) && method === 'PUT') {
+        const id = Number(path.split('/')[1]);
+        hr.tasks = (hr.tasks || []).map((x) => (x.id === id ? { ...x, ...body, frequencyLabel: body.frequency || x.frequencyLabel } : x));
+        return res(200, hr.tasks.find((x) => x.id === id));
+      }
+      if (/^tasks\/\d+\/cancel$/.test(path)) {
+        const id = Number(path.split('/')[1]);
+        hr.tasks = (hr.tasks || []).map((x) => (x.id === id ? { ...x, status: 'CANCELLED' } : x));
+        return res(200, { id, status: 'CANCELLED' });
+      }
+      if (path === 'tasks' && method === 'POST') {
+        const row = { id: 3000 + (hr.tasks || []).length, kind: 'CHECKLIST', typeLabel: 'Checklist', status: 'ACTIVE', frequencyLabel: body.frequency, ...body };
+        hr.tasks = [...(hr.tasks || []), row];
+        return res(201, row);
+      }
+      // HR salaries writes — mirror HrSalaryService closely enough for the screens.
+      if (path === 'attendance' && method === 'PUT') {
+        if (hr.attendanceError) return res(409, { message: hr.attendanceError });
+        const g = hr.attendance;
+        (body.changes || []).forEach((c) => {
+          const row = (g.employees || []).find((e) => e.employeeId === c.employeeId);
+          if (!row) return;
+          row.cells = { ...(row.cells || {}) };
+          if (!c.status) delete row.cells[c.date];
+          else if (['CL', 'EL', 'CO', 'LOP'].includes(c.status)) row.cells[c.date] = { leave: c.status, lop: c.status === 'LOP', leaveFrom: c.date, leaveTo: c.date };
+          else row.cells[c.date] = { s: c.status, canteen: !!c.canteen, ot: c.otHours ?? null };
+        });
+        return res(200, g);
+      }
+      if (/^salary-run\/\d{4}-\d{2}\/pay$/.test(path) && method === 'POST') {
+        const run = hr.salaryRun;
+        run.lines = run.lines.map((l) => ((body.employeeIds || []).includes(l.employeeId) ? { ...l, status: 'Paid', paidOn: body.paidOn, canPay: false } : l));
+        run.totals = { ...(run.totals || {}), paid: run.lines.filter((l) => l.status === 'Paid').length };
+        return res(200, { ...run, paidNow: body.employeeIds });
+      }
+      if (/^salary-run\/\d{4}-\d{2}\/lines\/\d+$/.test(path) && method === 'PUT') {
+        const empId = Number(path.split('/')[3]);
+        const run = hr.salaryRun;
+        run.lines = run.lines.map((l) => {
+          if (l.employeeId !== empId) return l;
+          const n = { ...l };
+          if ('advance' in body) { n.advanceOverride = body.advance; n.advance = body.advance ?? l.advanceSuggested; }
+          if ('tds' in body) { n.tdsOverride = body.tds; n.tds = body.tds ?? l.tdsDefault; }
+          if ('arrears' in body) n.arrearsInput = body.arrears;
+          n.totalDeductions = (n.pf || 0) + (n.esi || 0) + (n.pt || 0) + (n.canteen || 0) + (n.guestHouse || 0) + (n.advance || 0) + (n.tds || 0);
+          n.netSalary = (n.subtotal || 0) - n.totalDeductions;
+          return n;
+        });
+        return res(200, run);
+      }
+      if (/^salary-run\/\d{4}-\d{2}\/lines\/\d+\/undo$/.test(path) && method === 'POST') {
+        const empId = Number(path.split('/')[3]);
+        const run = hr.salaryRun;
+        if (run) run.lines = run.lines.map((l) => (l.employeeId === empId ? { ...l, status: 'Unpaid', paidOn: null, canPay: true } : l));
+        if (hr.attendance) hr.attendance = { ...hr.attendance, employees: hr.attendance.employees.map((r) => (r.employeeId === empId ? { ...r, locked: false } : r)) };
+        return res(200, run || {});
+      }
+      // Client 26.12: take back every payment of the month (a trial run)
+      if (/^salary-run\/\d{4}-\d{2}\/undo$/.test(path) && method === 'POST') {
+        const run = hr.salaryRun;
+        const paid = run ? run.lines.filter((l) => l.status === 'Paid').length : (hr.attendance ? hr.attendance.employees.filter((r) => r.locked).length : 0);
+        if (!paid) return res(409, { message: 'No salary for this month is marked paid' });
+        if (hr.statutoryPaidMonth) return res(409, { message: 'PF / ESI / PT for this month are already marked paid — take that back on HR Statutory Compliances first' });
+        if (run) run.lines = run.lines.map((l) => (l.status === 'Paid' ? { ...l, status: 'Unpaid', paidOn: null, canPay: true } : l));
+        if (hr.attendance) hr.attendance = { ...hr.attendance, employees: hr.attendance.employees.map((r) => ({ ...r, locked: false })) };
+        return res(200, run || {});
+      }
+      if (path === 'leave-credits' && method === 'POST') {
+        const emp = (hr.employees || []).find((e) => e.id === Number(body.employeeId)) || {};
+        hr.leaveCredits = [{ id: 950 + (hr.leaveCredits || []).length, employeeId: emp.id, empCode: emp.empCode, fullName: emp.fullName, ...body, createdBy: 'hradmin' }, ...(hr.leaveCredits || [])];
+        return res(200, emp);
+      }
+      if (path === 'statutory-payments' && method === 'POST') {
+        hr.statutory = { ...hr.statutory, months: (hr.statutory.months || []).map((m) => (m.month !== body.payMonth ? m
+          : { ...m, [body.kind.toLowerCase()]: { ...m[body.kind.toLowerCase()], due: 0, payment: { id: 1, kind: body.kind, paidOn: body.paidOn, reference: body.reference, amount: body.amount, payments: [{ id: 1, amount: body.amount, paidOn: body.paidOn, reference: body.reference }] } } })) };
+        return res(200, hr.statutory);
+      }
+      if (/^employees\/\d+\/login$/.test(path) && method === 'POST') {
+        const id = Number(path.split('/')[1]);
+        const who = (hr.employees || []).find((e) => e.id === id) || {};
+        const sales = /sales|marketing/i.test(String(who.department || ''));   // Dec 25: Sales / Marketing → a sales user
+        hr.employees = (hr.employees || []).map((e) => (e.id === id ? { ...e, loginUsername: body.username, salesRepId: sales ? 'rep_' + id : null } : e));
+        if (sales) return res(200, { username: body.username, exists: true, kind: 'sales', role: 'sales', personal: true });
+        return res(200, { username: body.username, exists: true, role: body.password ? 'employee' : 'pm', personal: !!body.password });
       }
       if (path === 'leave-requests' && method === 'POST') {
         const row = { id: (hr.leaveRequests || []).length + 500, status: 'Pending', ...body };
@@ -640,7 +867,7 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
 }
 
 /** Render a screen inside Router + Auth + Data providers with seeded modules. */
-export function renderApp(ui, { modules = {}, role = 'user', user = 'superstar', route = '/', conflictOnce = {}, forbidRead = {}, failRead = {}, meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false, repId = '' } = {}) {
+export function renderApp(ui, { modules = {}, role = 'user', user = 'superstar', route = '/', conflictOnce = {}, forbidRead = {}, failRead = {}, meRole = null, meUnauthorized = false, hr = null, mustChangePassword = false, repId = '', tasks = null } = {}) {
   localStorage.setItem('blm_token', 't');
   localStorage.setItem('blm_user', user);
   localStorage.setItem('blm_role', role);
@@ -649,7 +876,7 @@ export function renderApp(ui, { modules = {}, role = 'user', user = 'superstar',
   if (repId) { localStorage.setItem('blm_rep_id', repId); localStorage.setItem('blm_rep_name', user); }
   else { localStorage.removeItem('blm_rep_id'); localStorage.removeItem('blm_rep_name'); }
   const mods = JSON.parse(JSON.stringify(modules));
-  const saved = installFetch(mods, { conflictOnce, forbidRead, failRead, role, user, meRole, meUnauthorized, hr, mustChangePassword });
+  const saved = installFetch(mods, { conflictOnce, forbidRead, failRead, role, user, meRole, meUnauthorized, hr, mustChangePassword, tasks });
   const utils = render(
     <MemoryRouter initialEntries={[route]}>
       <AuthProvider>

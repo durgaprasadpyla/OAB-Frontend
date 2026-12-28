@@ -74,6 +74,9 @@ export const ordersApi = {
   createSalesOrders: (body) => api('/api/sales-orders', { method: 'POST', body }),
   // V6: a key per Generate — a retried or double-clicked request returns the first invoice instead of billing twice
   createInvoice: (body, idemKey) => api('/api/invoices', { method: 'POST', body, headers: idemKey ? { 'Idempotency-Key': idemKey } : {} }),
+  // 23.12: Bloomflex's transport cost on an invoice already raised (never billed, so the
+  // invoice's amount and GST stay as issued). Refused (409) where freight was billed.
+  setBloomflexFreight: (no, freight) => api('/api/invoices/bloomflex-freight', { method: 'POST', body: { no, freight } }),
   dispatch: (body) => api('/api/oab-rows/dispatch', { method: 'POST', body }),
   close: (so) => api('/api/oab-rows/close', { method: 'POST', body: { so } }),
   reopen: (so) => api('/api/oab-rows/reopen', { method: 'POST', body: { so } }),
@@ -220,11 +223,83 @@ export const hrApi = {
   createAdvance: (body) => api('/api/hr/advances', { method: 'POST', body }),
   updateAdvance: (id, body) => api('/api/hr/advances/' + encodeURIComponent(id), { method: 'PUT', body }),
   addRepayment: (id, body) => api(`/api/hr/advances/${encodeURIComponent(id)}/repayments`, { method: 'POST', body }),
+  // HR salaries (Dec 24): pay settings, holidays, leave additions, attendance grid,
+  // the salary run, APB and the statutory payments.
+  paySettings: () => api('/api/hr/pay-settings'),
+  savePaySetting: (body) => api('/api/hr/pay-settings', { method: 'PUT', body }),
+  addHoliday: (body) => api('/api/hr/holidays', { method: 'POST', body }),
+  deleteHoliday: (id) => api('/api/hr/holidays/' + encodeURIComponent(id), { method: 'DELETE' }),
+  leaveCredits: (p) => api('/api/hr/leave-credits' + qs(p)),
+  addLeaveCredit: (body) => api('/api/hr/leave-credits', { method: 'POST', body }),
+  deleteLeaveCredit: (id) => api('/api/hr/leave-credits/' + encodeURIComponent(id), { method: 'DELETE' }),
+  compOffs: (employeeId) => api(`/api/hr/employees/${encodeURIComponent(employeeId)}/comp-offs`),
+  attendance: (month) => api('/api/hr/attendance?month=' + encodeURIComponent(month)),
+  saveAttendance: (month, changes) => api('/api/hr/attendance', { method: 'PUT', body: { month, changes } }),
+  salaryRun: (month) => api('/api/hr/salary-run?month=' + encodeURIComponent(month)),
+  updateSalaryLine: (month, employeeId, body) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/lines/${encodeURIComponent(employeeId)}`, { method: 'PUT', body }),
+  paySalaries: (month, body) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/pay`, { method: 'POST', body }),
+  undoSalary: (month, employeeId) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/lines/${encodeURIComponent(employeeId)}/undo`, { method: 'POST' }),
+  undoSalaryMonth: (month) => api(`/api/hr/salary-run/${encodeURIComponent(month)}/undo`, { method: 'POST' }),
+  apb: (year) => api('/api/hr/apb' + qs({ year })),
+  addApbPayment: (body) => api('/api/hr/apb-payments', { method: 'POST', body }),
+  deleteApbPayment: (id) => api('/api/hr/apb-payments/' + encodeURIComponent(id), { method: 'DELETE' }),
+  statutory: (year) => api('/api/hr/statutory' + qs({ year })),
+  statutoryMonth: (month) => api('/api/hr/statutory/' + encodeURIComponent(month)),
+  addStatutoryPayment: (body) => api('/api/hr/statutory-payments', { method: 'POST', body }),
+  deleteStatutoryPayment: (id) => api('/api/hr/statutory-payments/' + encodeURIComponent(id), { method: 'DELETE' }),
   payroll: (month) => api('/api/hr/payroll?month=' + encodeURIComponent(month)),
   createPayroll: (month) => api('/api/hr/payroll', { method: 'POST', body: { month } }),
   updatePayrollLine: (runId, lineId, body) => api(`/api/hr/payroll/${encodeURIComponent(runId)}/lines/${encodeURIComponent(lineId)}`, { method: 'PUT', body }),
   finalisePayroll: (runId) => api(`/api/hr/payroll/${encodeURIComponent(runId)}/finalise`, { method: 'POST' }),
   setExit: (id, body) => api(`/api/hr/employees/${encodeURIComponent(id)}/exit`, { method: 'POST', body }),
+
+  // ── HRMS (Dec 2026): leave booked by HR, the exit checklist, the employee's login, tasks ──
+  managerOptions: (p) => api('/api/hr/manager-options' + qs(p)),
+  peerOptions: (p) => api('/api/hr/peer-options' + qs(p)),
+  bookLeave: (body) => api('/api/hr/leaves', { method: 'POST', body }),
+  cancelLeave: (id) => api(`/api/hr/leave-requests/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  defaultEntitlement: (body) => api('/api/hr/leave-entitlements/default', { method: 'POST', body }),
+  exitCheck: (id) => api(`/api/hr/employees/${encodeURIComponent(id)}/exit-check`),
+  saveClearance: (id, body) => api(`/api/hr/employees/${encodeURIComponent(id)}/clearance`, { method: 'PUT', body }),
+  linkLogin: (id, body) => api(`/api/hr/employees/${encodeURIComponent(id)}/login`, { method: 'POST', body }),
+  unlinkLogin: (id) => api(`/api/hr/employees/${encodeURIComponent(id)}/login`, { method: 'DELETE' }),
+  listTasks: (p) => api('/api/hr/tasks' + qs(p)),
+  createTask: (body) => api('/api/hr/tasks', { method: 'POST', body }),
+  updateTask: (id, body) => api('/api/hr/tasks/' + encodeURIComponent(id), { method: 'PUT', body }),
+  cancelTask: (id, reason) => api(`/api/hr/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason } }),
+};
+
+/**
+ * HRMS task desk (/api/tasks/**): the employee's own tasks and score, the reporting
+ * manager's team + delegation, the 12-week goals, the coordinator's board and the Super
+ * Admin's Employees tab.
+ */
+export const tasksApi = {
+  me: () => api('/api/tasks/me'),
+  board: () => api('/api/tasks/board'),
+  done: (taskId, dueDate, note) => api('/api/tasks/done', { method: 'POST', body: { taskId, dueDate, note } }),
+  score: (p) => api('/api/tasks/score' + qs(p)),
+  team: (p) => api('/api/tasks/team' + qs(p)),
+  reporteeScore: (id, p) => api(`/api/tasks/team/${encodeURIComponent(id)}/score` + qs(p)),
+  delegate: (body) => api('/api/tasks/delegate', { method: 'POST', body }),
+  cancel: (id, reason) => api(`/api/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { reason } }),
+  coordinator: (p) => api('/api/tasks/coordinator' + qs(p)),
+
+  goals: () => api('/api/tasks/goals'),
+  addGoal: (body) => api('/api/tasks/goals', { method: 'POST', body }),
+  updateGoal: (id, body) => api('/api/tasks/goals/' + encodeURIComponent(id), { method: 'PUT', body }),
+  removeGoal: (id) => api('/api/tasks/goals/' + encodeURIComponent(id), { method: 'DELETE' }),
+  completeGoal: (id, completed) => api(`/api/tasks/goals/${encodeURIComponent(id)}/complete`, { method: 'PUT', body: { completed } }),
+  addTactic: (goalId, body) => api(`/api/tasks/goals/${encodeURIComponent(goalId)}/tactics`, { method: 'POST', body }),
+  updateTactic: (id, body) => api('/api/tasks/tactics/' + encodeURIComponent(id), { method: 'PUT', body }),
+  removeTactic: (id) => api('/api/tasks/tactics/' + encodeURIComponent(id), { method: 'DELETE' }),
+  weekCard: () => api('/api/tasks/goals/week'),
+  scoreWeek: (answers) => api('/api/tasks/goals/week', { method: 'POST', body: { answers } }),
+
+  adminEmployees: () => api('/api/tasks/admin/employees'),
+  adminEmployee: (id) => api('/api/tasks/admin/employees/' + encodeURIComponent(id)),
+  adminScore: (id, p) => api(`/api/tasks/admin/employees/${encodeURIComponent(id)}/score` + qs(p)),
+  setGoal: (id, body) => api(`/api/tasks/admin/employees/${encodeURIComponent(id)}/goal`, { method: 'PUT', body }),
 };
 
 /** Forced password change after a first login or an admin reset. */

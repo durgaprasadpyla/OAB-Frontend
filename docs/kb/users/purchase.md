@@ -167,10 +167,15 @@ The **Approved Supplier List** groups items under each supplier.
 
 **Add items to a supplier**
 
-1. Click **＋ Add Item** under the supplier.
+1. Click **＋ Add Item** at the top of the supplier's item list. The new line opens right below it.
 2. Type a known **Item Code** and pick it from the dropdown — the row fills itself. The item's
    identity (description, material type…) is **edited only in the Item Master tab**.
 3. Enter the supplier-specific **Basic Price**, **MOQ** and **Lead Time**.
+
+An item can be linked to the same supplier **only once**. A repeated code is marked *"Already linked
+to this supplier"* and the list is not saved until you remove the line or change its code. Duplicates
+saved before this rule are marked too, but do not stop you saving — remove the extra line with **✕**.
+The same item can still be linked to other suppliers.
 
 **Other actions**: **✎ Details** edits the supplier's details; **📎 Certifications / Documents**
 attaches images or PDFs; **🗑 Delete** removes the supplier and all its item rows; **✕** removes one
@@ -190,7 +195,9 @@ The single list of item codes used by Purchase, Stores, the BOM, QC and MIS.
 2. Enter the **Description** (required).
 3. Pick **Material Type**, **Sub Group**, **Specialty** and **UOM** from the dropdowns. Each list
    offers the existing values plus **＋ Add new …** to type a new one. Sub Group narrows to the
-   chosen material type.
+   chosen material type, and Specialty to the chosen sub group: what items already use, plus what
+   the Super Admin linked under **Dashboard → 🧩 Drop-down selections → Material Types, Sub Groups &
+   Specialities**.
 4. Enter **Microns** and **Width (mm)**, and choose the **Department**.
 5. Click **＋ Add Item** (or **💾 Update Item** when editing; **Cancel** to stop editing).
 
@@ -202,7 +209,8 @@ Rules the app enforces:
   film rolls are allocated and slit by width.
 - Saving an item also updates the same code on every supplier row in the ASL.
 
-**The item list**: search, filter by **All Material Types** / **All Sub-Groups**,
+**The item list**: search, filter by **All Material Types** / **All Sub-Groups** (the sub-group
+filter narrows to the chosen material type),
 **⬇ Export**, **⬆ Import** and **💾 Save**.
 
 - **⬆ Import** reads an Excel file; existing item codes are **overwritten** (description, material

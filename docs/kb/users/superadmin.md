@@ -33,7 +33,7 @@ Admin is also the only login that can **create and delete users**, maintain the 
 | **📊 Dispatch by SO** | Ordered vs dispatched vs balance per SO | [operations-superstar.md](operations-superstar.md) |
 | **🚚 Dispatches** | Invoices waiting to be opened and dispatched | [fg-account-dispatch.md](fg-account-dispatch.md) |
 | **📊 Dashboard** | The Business Dashboard — masters, prices, users, reports | this guide |
-| **👥 HR** | Human Resources | [hr.md](hr.md) |
+| **👥 HR Dashboard** | Human Resources, plus the Employee scores tab | [hr.md](hr.md) |
 | **💼 S Dashboard** | Sales admin dashboard | [sales.md](sales.md) |
 | **📦 P Dashboard** | Purchase admin dashboard | [purchase.md](purchase.md) |
 | **🗂 Planning** | PPC — Production Planning Dashboard (links to weekly, daily board, production, reports) | [planning.md](planning.md) |
@@ -47,7 +47,7 @@ Admin is also the only login that can **create and delete users**, maintain the 
 
 The badge **👤 &lt;you&gt; (Super Admin) ▾** in the header is a dropdown.
 
-1. Click it. **View the app as** lists every role on the server.
+1. Click it. **View the app as** lists every role on the server, except *Employee* (the task-page logins HR creates, listed under Users & Access → 🧑‍💼 Created by HR).
 2. Pick a role. The app shows that role's landing page, menus and screens. The badge turns amber and
    reads **Viewing as &lt;Role&gt;**.
 3. To return, open the badge and choose **↩ Back to Super Admin** (or pick **Super Admin — your
@@ -74,7 +74,7 @@ Above the tabs sit the **raw-material rates** — **BOPP**, **AF BOPP**, **AF LD
 | 📊 **Summary** | Sales in Period, Open Sales Orders, Short Closes / Loss of Business, Sale Margin; each with **⬇ Export Excel** |
 | 📈 **Trends & Forecast** | Orders by Customer (open SOs), Material Projection / Next-Order Forecast |
 | 📜 **Sales History** | Month-by-month sales (live from invoicing) with margins; upload past months |
-| 🚚 **Transport Reports** | Freight by customer, month by month, invoice-wise, and who bore it |
+| 🚚 **Transport Reports** | Freight by customer, month by month, invoice-wise, and who bore it. Bloomflex-borne invoices with no transport cost entered are listed with a box to enter it |
 | 💰 **Price Master** | Sale and cost price per spec, with **quantity slabs** |
 | 💹 **FG Value** | Finished-goods stock on hand valued at sale price |
 | 📋 **JSS Editor** | Edit the JSS specifications (see [qc-jss.md](qc-jss.md)) |
@@ -110,7 +110,15 @@ Above the tabs sit the **raw-material rates** — **BOPP**, **AF BOPP**, **AF LD
    (U2), *FG Entry — all other jobs* (U1), *Account — Invoicing*, *Dispatches*.
 2. Click **+ Add User**. The new user must choose their own password at first sign-in.
 
-**The Users list** (Username, Phone, Role, Status, Password, Actions):
+**The Users list** has two tabs:
+
+- **👤 Users** — the staff logins. A login HR only linked to an employee (for example a manager's)
+  stays here.
+- **🧑‍💼 Created by HR** — the task-page logins HR created on Employee details, with an **Employee**
+  column saying whose each one is. Sales and Marketing staff get a sales login instead, listed under
+  **Sales Users** below.
+
+Each tab has the same columns (Username, Phone, Role, Status, Password, Actions):
 
 - **Phone** — edit in place; it saves when you click away.
 - **Role** — change from the dropdown; it saves immediately.
@@ -141,11 +149,26 @@ left; it shows where it is used. Lists include:
 - **JSS Job Types**, **SKU Categories**, **Dispatch Forms — Sales SKUs**, **Customer Payment Types**,
   **Lead Statuses**, **Contact Designations**, **Locations (cities)**, **Machine Locations**,
   **Log Visit — Activity Types**, **Next Ping Types**, **CSA Responsible Persons**, **CSA Substrates**
-- Super Admin-only panels: **Material Densities**, **Printing sleeves & lamination rollers**,
-  **Invoice unit per dispatch form** (e.g. roll invoices printed in Kgs)
+- Super Admin-only panels: **Material Types, Sub Groups & Specialities**, **Material Densities**,
+  **Printing sleeves & lamination rollers**, **Invoice unit per dispatch form** (e.g. roll invoices
+  printed in Kgs)
 
 For simple lists: edit rows, **＋ Add**, **✕** to remove, then **💾 Save**. A **custom** tag means the
 list has been changed from the default; **Reset to default** restores the built-in list.
+
+**Material Types, Sub Groups & Specialities** is a three-step chain for the PAdmin Item Master:
+
+1. **Step 1 — Material Types**: click a type, or type a new one in **New type** and **＋ Add**.
+2. **Step 2 — Sub Groups** under that type: **Link an existing sub group…** (one already used under
+   another type) or type a **New sub group** and **＋ Add**.
+3. **Step 3 — Specialities** of the chosen sub group: **Link an existing speciality…** or add a new
+   one.
+
+On the Item Master, choosing a material type then offers only its sub groups, and choosing a sub
+group offers only its specialities. A pair an item already uses is linked automatically and shows
+its item count; it cannot be unlinked here (change the items instead). A link added here shows
+**linked** and has an **✕** to unlink it. A sub group with no specialities linked yet still offers
+every speciality, so a new sub group is never a dead end.
 
 Rules:
 

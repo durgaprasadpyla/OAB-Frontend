@@ -53,6 +53,8 @@ assigned. Labels are in `ROLE_LABEL`, `FE:src/lib/roles.js`.
 | `u2` | FG StayFresh | `/fg` |
 | `account` | Account (invoicing) | `/invoice` |
 | `dispatch` | Dispatches | `/dispatches` |
+| `employee` | Employee — own task page only (HR creates it from the employee form) | `/tasks` |
+| `coordinator` | Coordinator — every employee's task board | `/coordinator` |
 
 ## 2. Frontend: role × route (`canAccess`)
 
@@ -89,8 +91,13 @@ PG plan, JS jss, U1, U2, AC account, DI dispatch.
 | `/rep` | | | | | | | | | | | Y | | | | | | | | | | | |
 | `/jss` | Y | | | | | | | | | | | | | | | | | Y | | | | |
 | `/ops/*` (V6) | Y | Y | Y | Y | Y | Y | | | | | | | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| `/tasks` (HRMS) | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| `/coordinator` (HRMS) | Y | | | | | | | | | | | Y | | | | | | | | | | |
 
 Notes:
+- HRMS: `/tasks` opens for every login (plus `employee`, whose landing it is), but it shows tasks
+  only when the login is linked to an `hr_employee` row (`hr_employee.login_username`); otherwise it
+  explains that HR must link it. `/coordinator` also opens for `coordinator`, whose landing it is.
 - The Super Admin cannot open `/plant`, `/qc`, `/pm`, `/scrap`, `/purchase` or `/rep` as
   themselves. They use **view as** (`FE:src/components/RoleSwitcher.jsx`). View-as changes only
   the effective `role` in the UI. Requests still carry the Super Admin token, so the backend
@@ -152,6 +159,9 @@ server-side, so a screen does not normally call the allocator.
 | `/api/stores/**` | any | stores, superadmin; allocations: plan, planner, ppc, stores, superadmin; GRN edit/delete/purge, unit edits, price, locations: superadmin; FG movement flag: stores, superadmin, user, padmin, u1, u2 |
 | `/api/stores` stock counts (`StockCountController`) | any | stores, superadmin; approve: superadmin |
 | `/api/hr/**` | hr, superadmin | same; designations: superadmin |
+| `/api/tasks/me`, `/board`, `/done`, `/score`, `/team/**`, `/delegate`, `/{id}/cancel`, `/goals/**` | any (the login must be linked to an employee; team / delegate / cancel only for that employee's reporting manager; goals only when eligible) | same |
+| `/api/tasks/coordinator` | coordinator, hr, superadmin | n/a |
+| `/api/tasks/admin/**` | superadmin | superadmin (12-week eligibility) |
 | `/api/admin/users/**`, `/api/admin/resync`, `/api/audit`, `/api/sales-history/**` | superadmin | superadmin |
 | `/api/notifications` (list, count, mark read) | any | any |
 | `/api/v6/**` | superadmin, user, padmin, qc, jss, planner, ppc, pm, plant, mis, plan, stores, dispatch, account, u1, u2 | per action, from `app_permission` (below) |

@@ -232,6 +232,12 @@ proforma and packing list comes from the dispatch form:
 - **Bloomflex** — the freight is **not** charged on the invoice and the Freight line does not
   print; a note under the field says *"Not charged on this invoice; recorded as Bloomflex's
   cost."* The amount is still recorded for the Super Admin's **🚚 Transport Reports**.
+- For a Bloomflex-borne invoice, type **what Bloomflex pays the transporter** in **Freight**. If it
+  is left at 0 the report shows Bloomflex spending nothing (a yellow hint under the field says so).
+- If the transporter's bill comes later, enter it on **Dashboard → 🚚 Transport Reports** under
+  **Bloomflex-borne invoices without a transport cost**, or correct an entered one with **Edit** on
+  the invoice-wise line. The invoice's amount and GST do not change, because this freight is never
+  billed. Freight already billed to a customer cannot be changed there.
 
 ### Packing list
 

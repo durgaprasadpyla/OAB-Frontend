@@ -20,6 +20,8 @@ export const ROLE_LABEL = {
   //   U1 / U2 book FG (U2 StayFresh jobs only, U1 all other jobs); Account raises
   //   invoices; Dispatches works the invoices Account creates.
   u1: 'FG — Others', u2: 'FG — StayFresh', account: 'Account', dispatch: 'Dispatches',
+  // HRMS (Dec 2026): an employee's own task login, and the task coordinator.
+  employee: 'Employee', coordinator: 'Coordinator',
 };
 
 /** Where a role lands after sign-in. */
@@ -51,6 +53,9 @@ export function landingPath(role) {
     case 'u1': case 'u2': return '/fg';
     case 'account': return '/invoice';
     case 'dispatch': return '/dispatches';
+    // HRMS: the employee's task page; the coordinator's colour board of everyone's tasks.
+    case 'employee': return '/tasks';
+    case 'coordinator': return '/coordinator';
     default: return '/po'; // user / padmin / superadmin → main workspace
   }
 }
@@ -80,7 +85,8 @@ export function navTabs(role) {
   if (role === 'superadmin') tabs.push({ to: '/dashboard', label: '📊 Dashboard' });
   // Superadmin keeps the full operations view AND gets an HR tab; role 'hr' has
   // an HR-only workspace and never reaches these ops tabs at all.
-  if (role === 'superadmin') tabs.push({ to: '/hr', label: '👥 HR' });
+  // HR-SALARIES: "Next to the Dashboard there is the HR tab. We'll make it the HR Dashboard."
+  if (role === 'superadmin') tabs.push({ to: '/hr', label: '👥 HR Dashboard' });
   if (role === 'superadmin') tabs.push({ to: '/sdashboard', label: '💼 S Dashboard' });
   if (role === 'padmin' || role === 'superadmin') tabs.push({ to: '/pdashboard', label: '📦 P Dashboard' });
   // Enhancements 2.0 §6: Master Data is NOT a main-header tab — it is a tab INSIDE the
@@ -158,5 +164,9 @@ export function canAccess(role, path) {
   if (p === '/jss') return role === 'jss' || role === 'superadmin';
   // BloomFlex V6 Operations workspace (and its sub-pages).
   if (p === '/ops' || p.startsWith('/ops/')) return V6_ROLES.includes(role);
+  // HRMS: every login may open its task page — what it shows depends on the employee
+  // record HR linked the login to (none linked → a short note saying so).
+  if (p === '/tasks') return !!role;
+  if (p === '/coordinator') return ['coordinator', 'superadmin', 'hr'].includes(role);
   return false;
 }

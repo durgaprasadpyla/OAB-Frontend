@@ -13,6 +13,8 @@ import { num } from './calc.js';
 export const TRANSPORT_PARTIES = ['Customer', 'Bloomflex'];
 
 const key = (v) => String(v || '').trim().toLowerCase();
+/** Loose customer-name match (case, spaces, punctuation) — "Pvt. Ltd" is "PVT LTD". */
+const nameKey = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export const isBloomflex = (who) => key(who) === 'bloomflex';
 
@@ -25,7 +27,7 @@ export const borneByOf = (inv) => (isBloomflex(inv && inv.header && inv.header.f
  */
 export function customerTransport(customers, customer) {
   const row = (Array.isArray(customers) ? customers : [])
-    .find((c) => c && key(c.customer) === key(customer) && String(c.transportBorneBy || '').trim());
+    .find((c) => c && nameKey(c.customer) === nameKey(customer) && String(c.transportBorneBy || '').trim());
   return row ? String(row.transportBorneBy).trim() : '';
 }
 
@@ -93,4 +95,20 @@ export function transportByCustomer(rows) {
     })
     .filter((c) => c.freight > 0)
     .sort((a, b) => b.freight - a.freight);
+}
+
+/**
+ * 23.12 — "Amazon … the transport costs are supposed to be borne by Bloomflex whereas
+ * here it is showing as 0/-." Not one Bloomflex-borne invoice carried a freight figure:
+ * the Freight box is where freight is BILLED, so for a customer whose transport
+ * Bloomflex bears nobody typed anything, and the report had nothing to add up.
+ *
+ * The report rows still waiting for Bloomflex's transport cost: no freight on them, and
+ * either the invoice says Bloomflex bears it or the Customer Master says so for that
+ * customer (invoices raised before who-bears-it was recorded, or before the customer was
+ * set to Bloomflex — none of them billed any freight).
+ */
+export function awaitingBloomflexFreight(rows, customers) {
+  return (rows || []).filter((r) => !(r.freight > 0)
+    && (r.borneBy === 'Bloomflex' || isBloomflex(customerTransport(customers, r.customer))));
 }

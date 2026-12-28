@@ -15,6 +15,7 @@ every login with the guide to read.
 | Purchase Admin, Purchase | [users/purchase.md](users/purchase.md) |
 | Sales Admin, Quotation Desk, Sales Rep | [users/sales.md](users/sales.md) |
 | HR | [users/hr.md](users/hr.md) |
+| Employee (task page), Coordinator, reporting managers | [users/tasks.md](users/tasks.md) |
 | PLAN, PPC, Plant Manager, MIS, Planner, Plant | [users/planning.md](users/planning.md) |
 | Stores | [users/stores.md](users/stores.md) |
 | QC, JSS | [users/qc-jss.md](users/qc-jss.md) |
