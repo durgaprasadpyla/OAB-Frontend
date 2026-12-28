@@ -98,7 +98,7 @@ Select the **radio button** next to a name to bring that employee to the top of 
    - **Employment Type**, **Work Location** (closed lists), **Previous employment**, **Remarks**.
 5. **Salary details** — everything starts from the **actual gross salary**:
    - **Actual gross salary \*** (a month), **Special allowance**, **Cash part — monthly** (the part
-     paid by hand, not to the bank) and **Hired for (hours a day)** (used for OT).
+     paid by hand, not to the bank — a fixed amount, paid in full every month) and **Hired for (hours a day)** (used for OT).
    - The grey **breakdown** under them fills itself in: **Actual basic** = 50% of the gross,
      **Actual HRA** = 40% of the basic, **Actual conveyance** ₹800 and **Actual medical** ₹700 up to
      a ₹21,000 gross (₹1,600 and ₹1,250 above), **Actual other** = the rest, then **Actual gross**,
@@ -247,7 +247,8 @@ employee form, the way the November 2026 payroll workbook does it:
   (0.75%, for a gross up to ₹21,000), PT (₹0 up to ₹15,000, ₹150 up to ₹20,000, ₹200 above), canteen
   (canteen days × the employee's share of a meal), guest-house rent, the advance instalment and TDS.
 - **Net salary** = earned + OT + arrears − deductions. The **cash part** is paid by hand; the rest
-  goes to the bank.
+  goes to the bank. The cash part is **fixed per month**: it is paid in full however many days
+  are paid, and is only left out in a month with no paid day at all.
 
 The tiles at the top show **Employees**, **Net salary (all)**, **Ticked to pay** and **Statutory
 deducted** (PF / ESI / PT). Filter by unit, department, name and **Paid and unpaid / Unpaid only /

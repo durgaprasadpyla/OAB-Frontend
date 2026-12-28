@@ -143,7 +143,7 @@ export function bankSheetRows(lines, { month, paidOn, debitAccount = '', place =
   return { rows, count: payable.length, total: r2(total), left: lines.length - payable.length };
 }
 
-/** The cash part of the month, pro-rata to paid days ("Hand Cash" sheet). */
+/** The cash part of the month — a fixed monthly amount, not cut for unpaid days ("Hand Cash" sheet). */
 export function cashSheetRows(lines, month) {
   const rows = [[`Hand cash — ${monthLabel(month)}`], [],
     ['S.NO', 'Employee Id', 'Name', 'Department', 'Cash part (month)', 'Days in month', 'Paid days', 'Cash for the month', 'Salary status']];

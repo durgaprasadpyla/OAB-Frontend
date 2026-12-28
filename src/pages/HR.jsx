@@ -288,6 +288,7 @@ function SalaryDetails({ editing, setSal, setF }) {
         Basic = 50% of the gross · HRA = 40% of basic · conveyance ₹800 and medical ₹700 up to a ₹21,000 gross (₹1,600 and ₹1,250 above) · other = the rest.
         {hasGross ? (c.esiApplies ? ' ESI applies (gross up to ₹21,000).' : ' No ESI (gross above ₹21,000).') : ''}
         {' '}The UAN stays with the person across jobs; the PF member ID is the PF account number EPFO gives them here (printed as PF NO on the salary slip) — leave it blank if you only use the UAN.
+        {' '}The cash part is a fixed amount, paid in full every month — it is not cut for leave or absent days.
         {' '}Guest-house rent and canteen rates are set under Salary processing → Pay settings. Without an OT rate, OT = (gross + special) ÷ days in the month ÷ hours a day.
         {sal.effectiveFrom ? ` In force since ${fmtDate(sal.effectiveFrom)}; a revision with a future date is made under Increments.` : ''}
       </div>
