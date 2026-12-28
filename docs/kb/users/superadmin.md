@@ -223,7 +223,7 @@ and cannot be uploaded. Download with **⬇ PDF** / **⬇ Excel**.
 
 **Daily Production Report – Printing.** Who may press **Mark checked** and **Approve** is set on the
 Permissions tab: *Check daily production reports* (PM and PPC by default) and *Approve daily
-production reports* (Super Admin only by default). Nobody checks or approves a report they prepared,
+production reports* (QC by default). Nobody checks or approves a report they prepared,
 and the checker cannot also approve it — so if you mark a report checked, someone else must approve it.
 
 ## ⏻ Operations go-live and the switch back to the old flow

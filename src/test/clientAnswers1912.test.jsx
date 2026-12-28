@@ -139,7 +139,7 @@ describe('Operations go-live page', () => {
 });
 
 // Client route-flow note 21.12: every operation's output is an item (A31048/LAMINATION …) with rolls and stickers.
-import OutputRolls, { traceLine, rollSplitOk, OutputSticker } from '../pages/ops/OutputRolls.jsx';
+import OutputRolls, { traceLine, rollSplitOk, rollsBody, measureText, OutputSticker } from '../pages/ops/OutputRolls.jsx';
 
 const ROLLS = [
   { id: 1, rollNo: 1, rollCode: 'BLMU-41', itemCode: 'A31048/LAMINATION', itemName: 'Namkeen 200 g — after Lamination', kind: 'SFG', qty: 100, uom: 'kg',
@@ -151,9 +151,21 @@ const ROLLS = [
 describe('route flow — output item, rolls and sticker', () => {
   it('traces the input rolls', () => {
     expect(traceLine(ROLLS[0])).toBe('BLMU-12 + BLMU-15 + BLMU-30 + BLMU-33');
-    expect(rollSplitOk(188, ['100', '88'])).toBe(true);
-    expect(rollSplitOk(188, ['100', '80'])).toBe(false);
-    expect(rollSplitOk(188, ['188', ''])).toBe(false);
+  });
+
+  it('28.12: rolls are counted in kg / metres — every semi-finished roll needs one of them', () => {
+    const a = { qty: '100', kg: '52.5', metres: '1200' }, b = { qty: '88', kg: '', metres: '1050' };
+    expect(rollSplitOk(188, [a, b])).toBe(true);
+    expect(rollSplitOk(188, [a, { ...b, metres: '' }])).toBe(false);
+    expect(rollSplitOk(188, [a, { ...b, metres: '' }], true)).toBe(true);     // finished goods may leave both blank
+    expect(rollSplitOk(188, [a, { ...b, kg: '0' }])).toBe(false);
+    expect(rollSplitOk(188, [a, { ...b, qty: '80' }])).toBe(false);           // pieces must match what QC accepted
+    expect(rollSplitOk(188, [])).toBe(false);
+    expect(rollsBody([a, b])).toEqual([{ qty: 100, kg: 52.5, metres: 1200 }, { qty: 88, metres: 1050 }]);
+    expect(measureText({ kg: 52.5, metres: 1200 })).toBe('52.5 kg · 1,200 m');
+    expect(measureText({ metres: 1050 })).toBe('1,050 m');
+    render(<OutputSticker roll={{ ...ROLLS[0], uom: 'Nos', kg: 52.5, metres: 1200 }} />);
+    expect(screen.getByTestId('output-sticker').textContent).toContain('52.5 kg · 1,200 m100 Nos');
   });
 
   it('the sticker prints the item code, the roll id, the input trace and the GRN / adhesive / ink boxes', () => {
