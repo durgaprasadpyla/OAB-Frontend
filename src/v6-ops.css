@@ -94,10 +94,6 @@
 .v6-form.v6-form-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .v6-stop-total{margin:6px 0 10px;padding:8px 12px;border-radius:8px;background:#f2fbf4;color:#1f6b33;font-size:12.5px}
 .v6-stop-total.over{background:#fdeeee;color:#a8282e}
-/* 15.12: the three checkpoints read left to right in the client's order */
-.v6-gates.v6-gates-3{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media (max-width:900px){.v6-gates.v6-gates-3{grid-template-columns:1fr}}
-.v6-note-link{margin-left:8px;padding:3px 10px;font-size:12px}
 /* 15.12 QC dialog: reported output as figures, the acceptance limit highlighted */
 .v6-qc-figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 12px}
 .v6-qc-figs>div{border:1px solid #e3eaf3;border-radius:8px;padding:6px 8px;background:#fafcfe}
@@ -105,21 +101,7 @@
 .v6-qc-figs b{font-size:15px;color:#17243d}
 .v6-qc-figs .cap{background:#eef5ff;border-color:#bcd5f5}
 .v6-qc-figs .cap b{color:#156bd6}
-/* Client 15.12: route options master */
-.v6-form.v6-form-2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.v6-opt-bar{margin:0 0 12px;gap:12px}
-.v6-opt-groups{columns:2 520px;column-gap:12px}
-.v6-opt-groups>*{break-inside:avoid;margin:0 0 12px}
-.v6-opt-table td:nth-child(2) b{white-space:nowrap}
-.v6-opt-table td{vertical-align:middle}
-.v6-opt-code{display:inline-block;min-width:34px;text-align:center;font-weight:700;font-size:12px;color:#156bd6;background:#eef5ff;border:1px solid #cfe0f7;border-radius:6px;padding:2px 6px}
-.v6-opt-off td{opacity:.55}
-.v6-opt-off td.v6-opt-act{opacity:1}
-.v6-opt-act{white-space:nowrap;text-align:right}
-.v6-opt-act .btn{margin-left:6px}
-.v6-opt-select{min-width:220px;max-width:280px}
 .v6-warn-text{color:#b26a00;font-weight:600}
-.v6-err{color:#c62828;font-size:12px;max-width:320px}
 /* Client 15.12: split production orders (1/n) and material per part */
 .v6-part{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:#156bd6;background:#eef5ff;border-radius:6px;padding:1px 7px}
 .v6-context .v6-part{display:block;width:max-content}

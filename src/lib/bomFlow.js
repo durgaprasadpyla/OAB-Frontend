@@ -1,5 +1,5 @@
 // The JSS BOM as the client's route-flow note draws it: under each operation, the item the
-// previous operation made (3A → A31048/3A → 5A) followed by the materials QC entered.
+// previous operation made (Printing → A31048/PRINTING → Lamination) followed by the materials QC entered.
 //
 // The previous operation's item is worked out from the route by the server (itemFlow). It is
 // shown with the BOM but is not a BOM line: it is never saved, approved or edited here.

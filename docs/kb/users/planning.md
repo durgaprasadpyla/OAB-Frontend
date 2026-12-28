@@ -93,7 +93,6 @@ Rules:
 - **✕ Release** removes a hold.
 - To use something the BOM does not name (a substitution), tick **assign something the BOM does not name** and use **Assign anyway**.
 - Allocations can be made by **PLAN, Planner, PPC, Stores and Super Admin**.
-- For an order handled in Operations, material can be allocated only when its JSS has the Specifications, Route and **BOM approved**. Until then the app says *"Material cannot be allocated to … yet"* and names what is waiting. While the Operations flow is switched off this check does not apply.
 
 **Coverage %** (Material column and panel header) is how much of the order the allocated and issued material covers. It is worked out from the **weakest BOM line**, with each line capped at 100 %. Possible statuses: **Ready** (100 %), **Partial**, **Blocked** (0 %), **No BOM**. Inks mixed on the spot are left out.
 
@@ -349,10 +348,10 @@ In this workspace, releasing a planned run creates **one production order per ro
 - Cancelling a part renumbers the parts left: the old (2/2) becomes (1/1).
 - **Material Readiness** shows a **Production order …** panel with one card per part: each item's required, issued and short quantity, and whether that part's material is issued, partly issued or not issued. A part can be issued what has arrived while the rest is awaited.
 
-**Every operation's output is an item (route flow, 21.12).** JSS A31048 on route 3A → 5A → 6E → 10B makes **A31048/3A**, **A31048/5A**, **A31048/6E** and, after the last operation, **A31048/FG**. The items are created when the run is released; **P Dashboard → Item Master → Items made in production** lists them, and the JSS BOM shows which one each operation takes.
+**Every operation's output is an item (route flow, 21.12).** JSS A31048 on route Printing → Lamination → Slitting → Pouching makes **A31048/PRINTING**, **A31048/LAMINATION**, **A31048/SLITTING** and, after the last operation, **A31048/FG**. The items are created when the run is released; **P Dashboard → Item Master → Items made in production** lists them, and the JSS BOM shows which one each operation takes.
 - Each operation after the first lists the previous operation's item as its input (production order → Materials). Stores issues those rolls to it like any other material — scan or pick the roll — and the operation can start once its material is issued.
 - QC → **Complete → stock** asks how the accepted quantity is split into rolls (one roll by default; the rolls must add up to what QC accepted). Each roll gets its own roll ID (BLMU-…) in stores stock; FG goes to the FG ledger as before.
-- Set-up, wastage, rejected and anything QC did not accept are booked against the waste item **A31048/5A-WS** — recorded, never stock.
+- Set-up, wastage, rejected and anything QC did not accept are booked against the waste item **A31048/LAMINATION-WS** — recorded, never stock.
 - Production order → Overview → **Output — item and rolls** lists the rolls with what each was made from; **🏷 Sticker** / **Print all stickers** prints the client's sticker: item code, roll ID barcode, description, "Roll ID: input roll 1 + input roll 2 + adhesive", and the GRN roll / adhesive / ink IDs.
 
 **Alternate material — one production order only.** When the BOM material is not available (for example 600 mm film, and a 625 mm roll is in stores), open the production order → **Overview** → **Alternate material — this production order only** → **＋ Use alternate material**.

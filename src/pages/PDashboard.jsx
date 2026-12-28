@@ -972,7 +972,7 @@ function ItemMaster() {
   // blank pick it up from there by item code. Saving persists the auto-filled
   // values into the blob; manual choices are never overwritten.
   const [masterDept, setMasterDept] = useState({});
-  // Items made in production (A31048/3A, A31048/FG …): listed below, never saved into the purchase list.
+  // Items made in production (A31048/PRINTING, A31048/FG …): listed below, never saved into the purchase list.
   const [made, setMade] = useState([]);
   useEffect(() => {
     let live = true;

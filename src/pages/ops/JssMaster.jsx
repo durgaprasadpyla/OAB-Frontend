@@ -3,7 +3,6 @@
 // new sales orders, Gate 2 (BOM + Machine Data Sheet) opens production release.
 // 15.12: a new JSS is added, and a JSS's specification edited, right here (JssSpecEditor).
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { V2Page, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { useAuth } from '../../auth.jsx';
 import { v6, useLoad, num, TAB_LABEL } from '../../lib/v6.js';
@@ -24,9 +23,7 @@ export default function JssMaster() {
   const reg = useLoad(() => v6.jssRegister(), []);
   const me = useLoad(() => v6.me(), [role]);
   const [q, setQ] = useState('');
-  // 15.12: other screens link here as ?spec=A1339&tab=BOM so the user lands on the tab to approve.
-  const [params] = useSearchParams();
-  const [spec, setSpec] = useState(params.get('spec') || '');
+  const [spec, setSpec] = useState('');
   const [awaiting, setAwaiting] = useState(false);
   const [adding, setAdding] = useState(false);     // 15.12: the New JSS form is open
   const [flash, setFlash] = useState(null);         // what the last add / edit did
@@ -84,7 +81,7 @@ export default function JssMaster() {
                 <JssSpecEditor onSaved={added} onCancel={() => setAdding(false)} />
               </div>
             </V2Panel>
-          ) : spec ? <JssDetail key={spec} spec={spec} startTab={spec === params.get('spec') ? params.get('tab') : null} perms={perms} me={me.data} canWrite={canWrite}
+          ) : spec ? <JssDetail key={spec} spec={spec} perms={perms} me={me.data} canWrite={canWrite}
             onChanged={reg.reload} onFlash={setFlash} /> : <div className="v6-empty">Pick a JSS.</div>}
         </div>
       </div>
@@ -92,9 +89,9 @@ export default function JssMaster() {
   );
 }
 
-function JssDetail({ spec, startTab, perms, me, canWrite, onChanged, onFlash }) {
+function JssDetail({ spec, perms, me, canWrite, onChanged, onFlash }) {
   const st = useLoad(() => v6.jss(spec), [spec]);
-  const [tab, setTab] = useState(['SPEC', 'ROUTE', 'BOM', 'MDS'].includes(startTab) ? startTab : 'SPEC');
+  const [tab, setTab] = useState('SPEC');
   const [editing, setEditing] = useState(false);   // 15.12: the specification is being edited here
   const act = useAction();
   const [dlg, setDlg] = useState(null);
@@ -137,11 +134,9 @@ function JssDetail({ spec, startTab, perms, me, canWrite, onChanged, onFlash }) 
                 </button>
               ))}
             </div>
-            <div className="v6-gates v6-gates-3">
+            <div className="v6-gates">
               <div className={'v6-gate' + (d.gate1.open ? '' : ' no')}><b>Gate 1 · Specifications + Route</b>{d.gate1.open ? 'Approved — sales orders permitted' : d.gate1.reason}</div>
-              {/* Client 15.12: the BOM opens the material check; the Machine Data Sheet opens planning. */}
-              {d.gateBom && <div className={'v6-gate' + (d.gateBom.open ? '' : ' no')}><b>Material check · BOM</b>{d.gateBom.open ? 'Approved — material check and allocation permitted' : d.gateBom.reason}</div>}
-              <div className={'v6-gate' + (d.gate2.open ? '' : ' no')}><b>Gate 2 · BOM + Machine Data Sheet</b>{d.gate2.open ? 'Approved — planning and production release permitted' : d.gate2.reason}</div>
+              <div className={'v6-gate' + (d.gate2.open ? '' : ' no')}><b>Gate 2 · BOM + Machine Data Sheet</b>{d.gate2.open ? 'Approved — Ready to Produce permitted' : d.gate2.reason}</div>
             </div>
           </div>
         </V2Panel>
@@ -226,12 +221,11 @@ function RouteTab({ route }) {
   return (<>
     <div className="v6-steps" style={{ marginBottom: 10 }}>
       <b>{route.routeName}</b>
-      {route.stages.map((s) => <span key={s.seq} className="step">{s.seq}. {s.departmentName}{s.optionCode && <b className="v6-opt-code" style={{ marginLeft: 6 }}>{s.optionCode}</b>} <small className="v6-muted">{s.optionName || s.operationKey}</small></span>)}
+      {route.stages.map((s) => <span key={s.seq} className="step">{s.seq}. {s.departmentName} <small className="v6-muted">{s.operationKey}</small></span>)}
     </div>
     <Table rows={route.stages} cols={[
       { label: 'Seq', key: 'seq' }, { label: 'Operation key', key: 'operationKey' }, { label: 'Operation', key: 'departmentName' },
-      { label: 'Route option', render: (s) => (s.optionCode ? `${s.optionCode} ${s.optionName || ''}` : '—') },
-      { label: 'Depends on', render: (s) => (deps[s.seq] || []).map(name).join(' + ') || (s.seq === route.stages[0].seq ? 'None (first operation)' : 'None — starts alongside the others') },
+      { label: 'Depends on', render: (s) => (deps[s.seq] || []).map(name).join(' + ') || 'None (first operation)' },
       { label: 'Eligible machines', render: (s) => route.machines.filter((m) => m.departmentId === s.departmentId && (m.stageSeq == null || m.stageSeq === s.seq) && m.eligible)
         .map((m) => `${m.machineCode}${m.speed ? ` (${m.speed} ${m.speedUom || ''})` : ''}`).join(', ') || '—' }]} />
     {route.jobSetupMin != null && <p className="v6-muted">Job setup time: {route.jobSetupMin} min</p>}

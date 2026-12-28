@@ -17,8 +17,8 @@ const STAGES = [
   { seq: 3, departmentId: 6, departmentName: 'Pouching' }, { seq: 4, departmentId: 9, departmentName: 'Packing' },
 ];
 const FLOW = [
-  { seq: 1, inputItems: [], outputItem: 'A31048/3A' }, { seq: 2, inputItems: ['A31048/3A'], outputItem: 'A31048/5A' },
-  { seq: 3, inputItems: ['A31048/5A'], outputItem: 'A31048/6E' }, { seq: 4, inputItems: ['A31048/6E'], outputItem: 'A31048/FG' },
+  { seq: 1, inputItems: [], outputItem: 'A31048/LAMINATION' }, { seq: 2, inputItems: ['A31048/LAMINATION'], outputItem: 'A31048/SLITTING' },
+  { seq: 3, inputItems: ['A31048/SLITTING'], outputItem: 'A31048/POUCHING' }, { seq: 4, inputItems: ['A31048/POUCHING'], outputItem: 'A31048/FG' },
 ];
 const LINES = [
   { stageSeq: 1, departmentId: 3, departmentName: 'Lamination', itemCode: 'BLM034', qtyPerBase: '10' },
@@ -31,8 +31,8 @@ describe('the BOM with the previous operation’s item', () => {
   it('reads as the client drew it', () => {
     const rows = withFlowRows(LINES, STAGES, FLOW);
     expect(rows.map((r) => `${r.stageSeq ?? '-'}:${r.itemCode}${r.fromPrevious ? '*' : ''}`))
-      .toEqual(['1:BLM034', '2:A31048/3A*', '3:A31048/5A*', '-:BLM099', '4:A31048/6E*']);
-    expect(rows.filter((r) => r.makes).map((r) => r.makes)).toEqual(['A31048/3A', 'A31048/5A', 'A31048/6E', 'A31048/FG']);
+      .toEqual(['1:BLM034', '2:A31048/LAMINATION*', '3:A31048/SLITTING*', '-:BLM099', '4:A31048/POUCHING*']);
+    expect(rows.filter((r) => r.makes).map((r) => r.makes)).toEqual(['A31048/LAMINATION', 'A31048/SLITTING', 'A31048/POUCHING', 'A31048/FG']);
     expect(LINES[0].makes).toBeUndefined();   // the BOM itself is untouched
   });
 
@@ -44,8 +44,8 @@ describe('the BOM with the previous operation’s item', () => {
   });
 
   it('the QC editor note names what comes in and what is made', () => {
-    render(<ItemFlowNote inputs={['A31048/3A']} output="A31048/5A" />);
-    expect(screen.getByLabelText('Item flow').textContent).toBe('From previous operationA31048/3A→makesA31048/5A');
+    render(<ItemFlowNote inputs={['A31048/LAMINATION']} output="A31048/SLITTING" />);
+    expect(screen.getByLabelText('Item flow').textContent).toBe('From previous operationA31048/LAMINATION→makesA31048/SLITTING');
     cleanup();
     const { container } = render(<ItemFlowNote />);
     expect(container.firstChild).toBeNull();
@@ -54,16 +54,16 @@ describe('the BOM with the previous operation’s item', () => {
 
 const ITEMS = [
   { id: 1, code: 'BLM034', name: 'BOPP 500 mm', uom: 'kg', itemType: null, active: true },
-  { id: 3, code: 'A31048/5A', name: 'Job — after Curing 5A', uom: 'Nos', itemType: 'Production output', materialType: 'Semi-finished', active: true },
-  { id: 2, code: 'A31048/3A', name: 'Job — after Lamination 3A', uom: 'Nos', itemType: 'Production output', materialType: 'Semi-finished', active: true },
+  { id: 3, code: 'A31048/SLITTING', name: 'Job — after Slitting', uom: 'Nos', itemType: 'Production output', materialType: 'Semi-finished', active: true },
+  { id: 2, code: 'A31048/LAMINATION', name: 'Job — after Lamination', uom: 'Nos', itemType: 'Production output', materialType: 'Semi-finished', active: true },
 ];
 const res = (status, body) => ({ status, ok: status < 300, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) });
 
 describe('items made in production', () => {
   it('are told apart from bought items', () => {
     expect(boughtItems(ITEMS).map((i) => i.code)).toEqual(['BLM034']);
-    expect(producedItems(ITEMS).map((i) => i.code)).toEqual(['A31048/3A', 'A31048/5A']);
-    expect(jssOfItem('A31048/3A')).toBe('A31048');
+    expect(producedItems(ITEMS).map((i) => i.code)).toEqual(['A31048/LAMINATION', 'A31048/SLITTING']);
+    expect(jssOfItem('A31048/LAMINATION')).toBe('A31048');
     expect(boughtItems(null)).toEqual([]);
   });
 
@@ -93,12 +93,12 @@ describe('items made in production', () => {
     render(<MemoryRouter><AuthProvider><DataProvider><PDashboard /></DataProvider></AuthProvider></MemoryRouter>);
     fireEvent.click(await screen.findByText('\u{1F5C2} Item Master'));
     const card = await screen.findByLabelText('Items made in production');
-    await within(card).findByText('A31048/3A');
+    await within(card).findByText('A31048/LAMINATION');
     expect(within(card).queryByText('BLM034')).toBeNull();
     expect(within(card).queryByRole('button')).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText('Search item…'), { target: { value: '5a' } });
-    expect(within(card).queryByText('A31048/3A')).toBeNull();
-    expect(within(card).getByText('A31048/5A')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('Search item…'), { target: { value: 'slitting' } });
+    expect(within(card).queryByText('A31048/LAMINATION')).toBeNull();
+    expect(within(card).getByText('A31048/SLITTING')).toBeTruthy();
     fireEvent.click(screen.getByText('💾 Save'));
     await waitFor(() => expect(saved.length).toBe(1));
     expect(saved[0].data).toContain('BLM034');

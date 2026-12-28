@@ -4,7 +4,6 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 // Client 15.12 — JSS & production flow, Phase 1:
 //  Change 1  the Specification (Part A) shown below the BOM, read-only, nothing pre-filled;
-//  Change 2  material check needs JSS A + B + C (BOM approved), planning A + B + C + D;
 //  §2 note   Good, Rejected, Setup and QC Hold quantity for each operation.
 
 let ROLE = 'superadmin';
@@ -27,7 +26,6 @@ const SPEC_ROW = {
 const JSS = {
   spec: 'A1339', jss: { spec: 'A1339', customer: 'Amazon', jobName: 'Poly Bag 1500 g MAP' }, activeVersion: 1, latestVersion: 1,
   gate1: { open: true, reason: '' },
-  gateBom: { open: false, reason: 'JSS A1339 v1: BOM not approved — the material check is blocked until Tab 3 (BOM) is approved.' },
   gate2: { open: false, reason: 'JSS A1339 v1: BOM and Machine Data Sheet not approved — Ready to Produce is blocked.' },
   versions: [{ versionNo: 1, status: 'ACTIVE', tabs: [{ tab: 'SPEC', status: 'APPROVED' }, { tab: 'ROUTE', status: 'APPROVED' }, { tab: 'BOM', status: 'PENDING' }, { tab: 'MDS', status: 'PENDING' }], snapshot: {} }],
   working: { SPEC: SPEC_ROW,
@@ -38,7 +36,7 @@ const JSS = {
 };
 const ORDER = { so: '26/1', spec: 'A1339', customer: 'Amazon', jobName: 'Poly Bag', jssVersion: 1, orderQty: 10000, materialReadyQty: 0, scheduledQty: 0,
   availableToPlan: 0, materialUnreadyQty: 10000, materialCoveredQty: 6000, materialCommittedQty: 0, deliveredQty: 0, demandOpenQty: 10000, bomApproved: true,
-  gateBom: JSS.gateBom, gate2: JSS.gate2, runs: [], dispatched: 0, invoiced: 0, unitPrice: 2.8, due: '2026-12-20' };
+  gate2: JSS.gate2, runs: [], dispatched: 0, invoiced: 0, unitPrice: 2.8, due: '2026-12-20' };
 const PO = { id: 5, poNo: 'OPO-000001-01', runId: 1, runNo: 'RUN-000001', so: '26/1', spec: 'A1339', jssVersion: 1, operationKey: 'PRINTING', machineCode: 'PR1', machineName: 'CI Flexo',
   plannedQty: 200, inputCap: 200, planDate: '2026-12-03', shift: 'B', startMin: 840, endMin: 1040, status: 'RUNNING', dependencies: [], dependenciesMet: true,
   materials: [], issues: [], consumption: [], events: [], qc: [], output: [], dpr: [], snapshot: {} };
@@ -105,40 +103,31 @@ describe('Change 1 — the Specification (Part A) below the BOM', () => {
   });
 });
 
-describe('Change 2 — material check needs the JSS BOM approved', () => {
+describe('JSS flow as before (client 28.12)', () => {
   beforeEach(() => { ROLE = 'superadmin'; installFetch(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it('JSS Master shows the BOM checkpoint for the material check beside the planning gate', async () => {
+  it('JSS Master shows the two gates only, and the route without options', async () => {
     renderAt('/ops/jss');
-    expect(await screen.findByText('Material check · BOM')).toBeTruthy();
-    expect(screen.getByText(/the material check is blocked until Tab 3 \(BOM\) is approved/)).toBeTruthy();
+    expect(await screen.findByText('Gate 1 · Specifications + Route')).toBeTruthy();
     expect(screen.getByText('Gate 2 · BOM + Machine Data Sheet')).toBeTruthy();
+    expect(screen.queryByText('Material check · BOM')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /2 · Route/ }));
+    expect(await screen.findByText('Eligible machines')).toBeTruthy();
+    expect(screen.queryByText('Route option')).toBeNull();
   });
 
-  it('Material Readiness explains the block, will not confirm material and offers no roll allocation', async () => {
+  it('Material Readiness takes the material-ready quantity while the JSS BOM tab still waits for approval', async () => {
     renderAt('/ops/readiness?so=26%2F1');
-    expect(await screen.findByText(/the material check is blocked until Tab 3/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Material-ready quantity'), { target: { value: '6000' } });
-    expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Allocate roll' })).toBeNull();
-    // the note takes the user straight to the tab that needs approving
-    expect(screen.getByRole('button', { name: 'Open JSS A1339 · BOM →' })).toBeTruthy();
-    // lowering to 0 stays possible
-    fireEvent.change(screen.getByLabelText('Material-ready quantity'), { target: { value: '0' } });
+    fireEvent.change(await screen.findByLabelText('Material-ready quantity'), { target: { value: '6000' } });
     expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(false);
+    expect(screen.getByText(/Ready to Produce is blocked/)).toBeTruthy();
   });
 
-  it('once the BOM is approved the material check opens again', async () => {
-    const open = { open: true, reason: '' };
-    installFetch({ '/api/v6/orders': [{ ...ORDER, gateBom: open }], '/api/v6/order/material': [{ itemId: 3, itemCode: 'FILM', itemName: 'BOPP film', uom: 'kg', requiredForOrder: 10000,
-      allocated: 6000, issuedNet: 0, unitsCovered: 6000, rolls: [], freeRolls: [{ unitId: 7, rollId: 'R-7', free: 500, uom: 'kg' }] }],
-      '/api/v6/order/reconciliation': { orderQty: 10000, materialReadyQty: 0, runs: [] }, '/api/v6/order': { ...ORDER, gateBom: open } });
-    renderAt('/ops/readiness?so=26%2F1');
-    expect(await screen.findByRole('button', { name: 'Allocate roll' })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Material-ready quantity'), { target: { value: '6000' } });
-    expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(false);
-    expect(screen.queryByText(/the material check is blocked/)).toBeNull();
+  it('Routes & Operations has no Route options tab', async () => {
+    renderAt('/ops/routes');
+    expect(await screen.findByRole('tab', { name: 'Routes & dependencies' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Route options' })).toBeNull();
   });
 });
 
@@ -173,12 +162,6 @@ describe('Setup and QC hold quantities for each operation', () => {
     expect(screen.getByRole('button', { name: 'Stop & submit for QC' }).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('QC hold quantity'), { target: { value: '20' } });
     expect(screen.getByRole('button', { name: 'Stop & submit for QC' }).disabled).toBe(false);
-  });
-
-  it('JSS Master opens on the tab another screen links to', async () => {
-    installFetch();
-    renderAt('/ops/jss?spec=A1339&tab=BOM');
-    expect(await screen.findByRole('region', { name: 'Specification reference' })).toBeTruthy();
   });
 
   it('QC sees the held quantity and may accept up to good + QC hold', async () => {

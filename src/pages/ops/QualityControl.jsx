@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { V2Page, V2Metrics, V2Panel } from '../../components/V2Ui.jsx';
 import { v6, prodLabel, useLoad, num, idemKey, usePerms } from '../../lib/v6.js';
 import { Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
-import { RollSplit, rollSplitOk, optionCode } from './OutputRolls.jsx';
+import { RollSplit, rollSplitOk } from './OutputRolls.jsx';
 
 /** Readable names for the machine-sheet targets: "Film thickness (µm)", "Station 2 · Ink color". */
 function targetLabels(schema) {
@@ -77,7 +77,7 @@ export default function QualityControl() {
       </V2Panel>
       <Confirm open={!!dlg && dlg.kind === 'complete'} title={dlg ? `Complete ${dlg.p.poNo}` : ''} busy={act.busy} disabled={!valid} confirmLabel="Complete & book the rolls" onConfirm={submit} onClose={() => setDlg(null)}>
         {dlg && dlg.kind === 'complete' && (<>
-          <p style={{ marginTop: 0 }}>The {num(dlg.p.acceptedQty)} accepted of {dlg.p.so} become rolls of this operation's item — <b>{dlg.p.spec}/{optionCode(dlg.p.operationKey)}</b> (<b>{dlg.p.spec}/FG</b> after the last operation) — ready for the next operation, each with its sticker. Set-up, wastage and anything not accepted go to the waste item. This cannot be repeated.</p>
+          <p style={{ marginTop: 0 }}>The {num(dlg.p.acceptedQty)} accepted of {dlg.p.so} become rolls of this operation's item{dlg.p.outputItem && <> — <b>{dlg.p.outputItem}</b></>}{String(dlg.p.outputItem || '').endsWith('/FG') ? ' — finished goods' : ' — ready for the next operation'}, each with its sticker. Set-up, wastage and anything not accepted go to the waste item. This cannot be repeated.</p>
           <RollSplit accepted={dlg.p.acceptedQty} rolls={rolls} setRolls={setRolls} />
         </>)}
       </Confirm>

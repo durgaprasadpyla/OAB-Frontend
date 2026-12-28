@@ -219,7 +219,7 @@ specialities are offered for each material type / sub group.
 **Items from Approved Suppliers**, below the list, is read-only — codes that exist only on the ASL.
 
 **Items made in production** at the foot is read-only — the items the plant makes itself, such as
-A31048/3A (after operation 3A), A31048/FG (finished goods) and A31048/3A-WS (waste). The system
+A31048/PRINTING (after Printing), A31048/FG (finished goods) and A31048/PRINTING-WS (waste). The system
 creates them when production is planned. They have no supplier, are not in **⬇ Export**, and are never
 offered on a purchase order or a GRN.
 

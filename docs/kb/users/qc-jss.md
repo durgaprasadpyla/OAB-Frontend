@@ -408,23 +408,15 @@ workspace, which shows only the pages your login is allowed to see:
     Editing **approved** specifications sends the Specifications tab back for approval, and new
     sales orders for that JSS wait until it is approved again — the form says so before you save.
     Open orders on the JSS pick up a changed customer, job name, dispatch form or job type.
-  Whoever submitted a tab cannot approve it themselves. Approval opens three checkpoints, shown
-  as tiles above the tab:
+  Whoever submitted a tab cannot approve it themselves. Approval opens two gates:
   - **Gate 1 · Specifications + Route** permits sales orders.
-  - **Material check · BOM** (Specifications + Route + BOM) permits the material check and
-    allocation on Material Readiness.
-  - **Gate 2 · BOM + Machine Data Sheet** (all four tabs) permits planning and production release.
-  - **Route (Tab 2).** Each step of the route carries a **route option** from the client's list —
-    1A BLOWN - A, 2A PRINT-CI - SOMA, 3A LAMI - SOLVENT … 10D PACK - LAB/SLV-BOX. The code shows
-    beside the step (for example 2A → 3A → 6G) and in the **Route option** column. A step with no
-    prerequisite that is not the first reads **"None — starts alongside the others"**: it runs at
-    the same time as the other steps (for example Blown alongside Printing).
+  - **Gate 2 · BOM + Machine Data Sheet** permits Ready to Produce.
   - **BOM (Tab 3).** Below the BOM lines, **Specifications (Part A), for reference** shows the
     job's specification — substrates, material, speciality, micron, film width and GSM — so the BOM
     can be entered without opening another screen. Nothing is filled into the BOM from it; every
     BOM line is entered by hand.
-    The item each operation takes from the operation before it (for example A31048/3A under
-    operation 5A) and the item it makes are shown by the system from the route, here and under each
+    The item each operation takes from the operation before it (for example A31048/PRINTING
+    under Lamination) and the item it makes are shown by the system from the route, here and under each
     department in **Route and BOM**. They are not typed, saved or approved as BOM lines.
   - **Machine Data Sheet (Tab 4)** is each machine's setting sheet for the job — film and roll
     width, print repeat, tensions, solvent ratios, temperatures and, for printing, ink / anilox /
@@ -441,9 +433,6 @@ workspace, which shows only the pages your login is allowed to see:
   different item on one production order needs **Approve as QC** and the Production Manager's
   approval, by two different people; QC can also **Reject** it with a reason. See
   [planning.md](planning.md).
-- **Routes & Operations.** Shows each route's steps. Only the **Super Admin** picks a step's route
-  option (a step offers only the options of its own department; switched-off options are hidden)
-  and maintains the **Route options** tab — see [superadmin.md](superadmin.md).
 
 ---
 

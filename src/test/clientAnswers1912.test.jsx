@@ -138,20 +138,18 @@ describe('Operations go-live page', () => {
   });
 });
 
-// Client route-flow note 21.12: every operation's output is an item (A1048/5A …) with rolls and stickers.
-import OutputRolls, { optionCode, traceLine, rollSplitOk, OutputSticker } from '../pages/ops/OutputRolls.jsx';
+// Client route-flow note 21.12: every operation's output is an item (A31048/LAMINATION …) with rolls and stickers.
+import OutputRolls, { traceLine, rollSplitOk, OutputSticker } from '../pages/ops/OutputRolls.jsx';
 
 const ROLLS = [
-  { id: 1, rollNo: 1, rollCode: 'BLMU-41', itemCode: 'A1048/3A', itemName: 'Namkeen 200 g — after Lamination 3A', kind: 'SFG', qty: 100, uom: 'kg',
+  { id: 1, rollNo: 1, rollCode: 'BLMU-41', itemCode: 'A31048/LAMINATION', itemName: 'Namkeen 200 g — after Lamination', kind: 'SFG', qty: 100, uom: 'kg',
     poNo: 'OPO-000007-02', so: '26/9', prodNo: 'BLM/Prod/26/004', splitNo: 1, splitOf: 2, ts: '2026-12-21T09:00:00Z',
     inputs: [{ rollId: 'BLMU-12', type: 'ROLL' }, { rollId: 'BLMU-15', type: 'ROLL' }, { rollId: 'BLMU-30', type: 'ADHESIVE' }, { rollId: 'BLMU-33', type: 'INK' }] },
-  { id: 2, rollNo: 0, rollCode: 'OPO-000007-02/WS', itemCode: 'A1048/3A-WS', itemName: 'Namkeen 200 g — waste at Lamination 3A', kind: 'WASTE', qty: 12, uom: 'kg', inputs: [] },
+  { id: 2, rollNo: 0, rollCode: 'OPO-000007-02/WS', itemCode: 'A31048/LAMINATION-WS', itemName: 'Namkeen 200 g — waste at Lamination', kind: 'WASTE', qty: 12, uom: 'kg', inputs: [] },
 ];
 
 describe('route flow — output item, rolls and sticker', () => {
-  it('names the item from the route option and traces the input rolls', () => {
-    expect(optionCode('LAMINATION_3A')).toBe('3A');
-    expect(optionCode('PRINTING')).toBe('PRINTING');
+  it('traces the input rolls', () => {
     expect(traceLine(ROLLS[0])).toBe('BLMU-12 + BLMU-15 + BLMU-30 + BLMU-33');
     expect(rollSplitOk(188, ['100', '88'])).toBe(true);
     expect(rollSplitOk(188, ['100', '80'])).toBe(false);
@@ -161,7 +159,7 @@ describe('route flow — output item, rolls and sticker', () => {
   it('the sticker prints the item code, the roll id, the input trace and the GRN / adhesive / ink boxes', () => {
     render(<OutputSticker roll={ROLLS[0]} />);
     const st = screen.getByTestId('output-sticker');
-    expect(st.textContent).toContain('A1048/3A');
+    expect(st.textContent).toContain('A31048/LAMINATION');
     expect(st.textContent).toContain('BLMU-41');
     expect(st.textContent).toContain('BLMU-12 + BLMU-15 + BLMU-30 + BLMU-33');
     expect(st.textContent).toContain('BLMU-12, BLMU-15');
@@ -171,7 +169,7 @@ describe('route flow — output item, rolls and sticker', () => {
 
   it('lists the rolls and the waste line on the production order; stickers only for real rolls', () => {
     render(<OutputRolls p={{ outputRolls: ROLLS }} />);
-    expect(screen.getByText('A1048/3A-WS')).toBeTruthy();
+    expect(screen.getByText('A31048/LAMINATION-WS')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: '🏷 Sticker' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '🏷 Print all stickers' }));
     expect(screen.getByRole('dialog', { name: 'Output roll stickers' })).toBeTruthy();
@@ -192,7 +190,7 @@ describe('Go-live history in words', () => {
 import { OutputSticker as Sticker2 } from '../pages/ops/OutputRolls.jsx';
 describe('Sticker GRN boxes trace back to the received rolls', () => {
   it('a laminated roll made from earlier rolls names the GRN film / granules and the adhesive', () => {
-    const roll = { rollCode: 'BLMU-9', itemCode: 'B2001/3A', kind: 'SFG', qty: 145, uom: 'Nos',
+    const roll = { rollCode: 'BLMU-9', itemCode: 'B2001/LAMINATION', kind: 'SFG', qty: 145, uom: 'Nos',
       inputs: [{ rollId: 'BLMU-5', type: 'ROLL' }, { rollId: 'BLMU-7', type: 'ROLL' }, { rollId: 'AD-31', type: 'ADHESIVE' }],
       origins: [{ rollId: 'GR-31', type: 'ROLL' }, { rollId: 'FR-31', type: 'ROLL' }, { rollId: 'AD-31', type: 'ADHESIVE' }] };
     const { container } = render(<Sticker2 roll={roll} />);

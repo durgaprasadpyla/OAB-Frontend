@@ -1,7 +1,7 @@
 // Client route-flow note (21.12): the output of every operation is an item of its own —
-// <JSS>/<route option> (A31048/3A, A31048/5A …), and <JSS>/FG after the last operation. When a
+// <JSS>/<operation> (A31048/PRINTING, A31048/LAMINATION …), and <JSS>/FG after the last operation. When a
 // QC-cleared production order completes, the accepted quantity becomes output rolls of that
-// item; set-up, wastage and what QC did not accept go to the waste item <JSS>/<option>-WS.
+// item; set-up, wastage and what QC did not accept go to the waste item <JSS>/<operation>-WS.
 //
 // The sticker (the client's format, generated automatically for every output roll):
 //   <Item code>  + barcode of the roll id
@@ -24,13 +24,6 @@ const day = (v) => {
 const ids = (r, type) => (r.inputs || []).filter((i) => i.type === type).map((i) => i.rollId);
 /** The GRN / adhesive / ink boxes name the received rolls: the server follows earlier operations' rolls back to them. */
 const grnIds = (r, type) => (r.origins ? r.origins : r.inputs || []).filter((i) => i.type === type).map((i) => i.rollId);
-
-/** "PRINTING_2A" → "2A"; an operation without a route option keeps its key — as the server names the item. */
-export function optionCode(key) {
-  const k = String(key || '').trim().toUpperCase();
-  const m = k.match(/^(?:.*_)?(\d{1,2}[A-Z])$/);
-  return m ? m[1] : k;
-}
 
 /** "BLMU-12 + BLMU-15 + BLMU-30" — the input rolls, then adhesive, then ink. */
 export function traceLine(r) {

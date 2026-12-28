@@ -1,5 +1,5 @@
 // The item an operation takes from the operation before it, and the item it makes
-// (client route-flow note): "Takes A31048/3A → makes A31048/5A". Read-only: the codes
+// (client route-flow note): "Takes A31048/PRINTING → makes A31048/LAMINATION". Read-only: the codes
 // come from the route, so nobody types them and they are not part of the saved BOM.
 export default function ItemFlowNote({ inputs, output }) {
   const from = Array.isArray(inputs) ? inputs : [];

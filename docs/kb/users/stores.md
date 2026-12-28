@@ -203,7 +203,6 @@ You can also scan a roll barcode (BLMU-…) instead of picking it.
 | "No route is allocated to *SO* … Material cannot be issued against this order until then." | QC / Super Admin must allocate a route under Route and BOM first |
 | "The BOM of *SO* has no material for *department*" | Pick another department, or ask QC to add that department's BOM lines |
 | "The BOM line for *code* on *SO* is complete — no more can be allocated or issued." | Allocated + issued already meets what the BOM needs |
-| "Material cannot be allocated to *SO* yet. … BOM not approved" | The JSS's BOM is waiting for approval in Operations › JSS Master. Allocate after it is approved |
 | "… is not on the BOM of *SO* … it cannot be issued against this order." | Scanned roll is not on the BOM |
 | "… is allocated to *other orders* — release that first." | The roll is held for another SO |
 | "Pick the department this material goes to." | Department is required |

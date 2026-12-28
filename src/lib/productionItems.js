@@ -1,4 +1,4 @@
-// Items the plant MAKES (A31048/3A, A31048/FG, A31048/3A-WS), as against items it buys.
+// Items the plant MAKES (A31048/PRINTING, A31048/FG, A31048/PRINTING-WS), as against items it buys.
 //
 // The system creates them when production is planned (item type "Production output"). They
 // belong in stock, in the stores issue list and in the Item Master's own list — never in a
@@ -15,5 +15,5 @@ export const boughtItems = (items) => (Array.isArray(items) ? items.filter((it) 
 export const producedItems = (items) => (Array.isArray(items) ? items.filter(isProductionItem) : [])
   .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
 
-/** "A31048/3A" → "A31048". */
+/** "A31048/PRINTING" → "A31048". */
 export const jssOfItem = (code) => String(code || '').split('/').slice(0, -1).join('/');
