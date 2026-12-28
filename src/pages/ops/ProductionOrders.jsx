@@ -6,7 +6,8 @@ import { useSearchParams } from 'react-router-dom';
 import { V2Page, V2Metrics, V2Panel, V2Note } from '../../components/V2Ui.jsx';
 import { v6, prodLabel, useLoad, num, hhmm, STATUS_LABEL, usePerms, idemKey } from '../../lib/v6.js';
 import { AutoMoves, Banner, Confirm, Field, Loading, Status, Table, useAction } from './ui.jsx';
-import DailyReportPrinting, { isPrintingOp } from './DailyReportPrinting.jsx';
+import DailyReports from './DailyReportPrinting.jsx';
+import { dailyForm } from '../../lib/dailyReport.js';
 import OpDocuments from './OpDocuments.jsx';
 import OutputRolls from './OutputRolls.jsx';
 import AlternateMaterial, { useAlternates } from './AlternateMaterial.jsx';
@@ -117,14 +118,14 @@ function PoDetail({ id, onChanged }) {
             </div>
             <div className="v6-tabs" role="tablist" style={{ marginTop: 12 }}>
               {[['overview', 'Overview'], ['MDS', 'Machine data sheet (MDS/TDS)'], ['DPR', 'Production sheet / DPR'],
-                ...(isPrintingOp(p) ? [['DAILY', 'Daily report – Printing']] : []), ['TRAVEL', 'Travel card']].map(([k, l]) => (
+                ...(dailyForm(p) ? [['DAILY', `Daily report – ${dailyForm(p).name}`]] : []), ['TRAVEL', 'Travel card']].map(([k, l]) => (
                 <button key={k} role="tab" aria-selected={tab === k} className={'v6-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{l}</button>
               ))}
             </div>
           </div>
         </V2Panel>
         {tab === 'overview' ? <PoOverview p={p} onChanged={() => { st.reload(); onChanged(); }} />
-          : tab === 'DAILY' ? <DailyReportPrinting p={p} />
+          : tab === 'DAILY' && dailyForm(p) ? <DailyReports key={p.id} p={p} />
             : <OpDocuments id={id} doc={tab} onChanged={() => { st.reload(); onChanged(); }} />}
         <Confirm open={!!move} title={`Reschedule ${p.poNo}`} busy={act.busy} confirmLabel="Reschedule" onClose={() => setMove(null)}
           onConfirm={async () => {

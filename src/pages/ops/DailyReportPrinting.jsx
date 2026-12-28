@@ -4,11 +4,13 @@
 // Every total (input, output, wastage, balance, defective rolls, downtime, power) is
 // worked out — on screen as you type, and again by the server, which is what is kept.
 import PrintArea from './PrintArea.jsx';
+import DailyReportForm from './DailyReportForm.jsx';
+import DailyReportSign from './DailyReportSign.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { V2Panel } from '../../components/V2Ui.jsx';
-import { useAuth } from '../../auth.jsx';
 import { v6, prodLabel, useLoad, num, usePerms } from '../../lib/v6.js';
-import { Banner, Confirm, Field, Loading, Status, useAction } from './ui.jsx';
+import { dailyForm, minutesBetween } from '../../lib/dailyReport.js';
+import { Banner, Field, Loading, Status, useAction } from './ui.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const n = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? 0 : Number(v));
@@ -20,21 +22,15 @@ export function reportTotals(f) {
   const inKg = f.inputs.reduce((a, r) => a + n(r.weightKg), 0);
   const outKg = f.outputs.reduce((a, r) => a + n(r.weightKg), 0);
   const waste = Object.values(f.wastage || {}).reduce((a, v) => a + n(v), 0);
-  const mins = (a, b) => {
-    const p = (t) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(t || '') ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null);
-    const s = p(a), e = p(b);
-    if (s === null || e === null) return null;
-    return e >= s ? e - s : e + 1440 - s;
-  };
   return {
     inputKg: inKg, inputMetres: f.inputs.reduce((a, r) => a + n(r.metres), 0),
     outputKg: outKg, outputMetres: f.outputs.reduce((a, r) => a + n(r.metres), 0),
-    wastageKg: waste, balanceKg: inKg - outKg - waste,
+    wastageKg: waste, balanceKg: Math.round((inKg - outKg - waste) * 1000) / 1000 + 0,
     outputRolls: f.outputs.filter((r) => r.rollLabel || r.weightKg !== '').length,
     defectiveRolls: f.outputs.filter((r) => r.flag).length,
     downtimeMin: f.downtime.reduce((a, d) => a + n(d.minutes), 0),
     powerUnits: f.powerStart === '' || f.powerEnd === '' ? null : n(f.powerEnd) - n(f.powerStart),
-    jobMinutes: mins(f.jobStart, f.jobEnd),
+    jobMinutes: minutesBetween(f.jobStart, f.jobEnd),
   };
 }
 
@@ -54,11 +50,15 @@ function toForm(r) {
   };
 }
 
-/** A signature time in the user's own time zone (the server sends UTC). */
-const when = (v) => (v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 const hm = (m) => (m === null || m === undefined ? '—' : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`);
 
-export default function DailyReportPrinting({ p }) {
+/** One line under a report in the list: what went in and came out. */
+const listLine = (r) => (r.totals.counterNos !== undefined
+  ? `Counter ${num(r.totals.counterNos)} · OK ${num(r.totals.acceptedNos)} · Rejected ${num(r.totals.rejectedNos)}`
+  : `In ${num(r.totals.inputKg, 1)} kg · Out ${num(r.totals.outputKg, 1)} kg · Waste ${num(r.totals.wastageKg, 1)} kg`);
+
+/** The daily reports of a production order, on the form of its department. */
+export default function DailyReports({ p }) {
   const { can } = usePerms();
   const list = useLoad(() => v6.dailyReports(p.id), [p.id]);
   const codes = useLoad(() => v6.dailyReportCodes(), []);
@@ -66,18 +66,20 @@ export default function DailyReportPrinting({ p }) {
   const [date, setDate] = useState(today());
   const [shift, setShift] = useState('A');
   const act = useAction();
+  const form = dailyForm(p);
   const rows = list.data || [];
   useEffect(() => { if (sel === null && rows.length) setSel(rows[rows.length - 1].id); }, [rows, sel]);
   const canStart = can('PO_EXECUTE') && !['DRAFT', 'CANCELLED'].includes(p.status);
   async function create() {
-    const r = await act.run(() => v6.createDailyReport(p.id, date, shift), `Report for ${date} shift ${shift} started — the rolls issued to ${p.poNo} and the inks of its machine data sheet are filled in.`);
+    const r = await act.run(() => v6.createDailyReport(p.id, date, shift), `Report for ${date} shift ${shift} started — the rolls issued to ${p.poNo}${form.code === 'PRINTING' ? ' and the inks of its machine data sheet' : ''} are filled in.`);
     if (r) { list.reload(); setSel(r.id); }
   }
   return (
     <div className="dpr-wrap">
-      <V2Panel title="Daily reports" sub={`${(codes.data && codes.data.docNo) || 'BLM/PRD/F/05'} · one per date and shift`}>
-        <div style={{ padding: 10 }}>
+      <V2Panel title="Daily reports" sub={`${form.docNo} · one per date and shift`}>
+        <div className="dpr-list" style={{ padding: 10 }}>
           <Banner msg={act.msg} onClose={() => act.setMsg(null)} />
+          <div>
           {canStart && (
             <div className="dpr-new">
               <input type="date" aria-label="Report date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
@@ -92,13 +94,16 @@ export default function DailyReportPrinting({ p }) {
             {[...rows].reverse().map((r) => (
               <button key={r.id} className={'v6-pick' + (r.id === sel ? ' active' : '')} onClick={() => setSel(r.id)}>
                 <b>{r.reportDate} · Shift {r.shift}</b>
-                <small>In {num(r.totals.inputKg, 1)} kg · Out {num(r.totals.outputKg, 1)} kg · Waste {num(r.totals.wastageKg, 1)} kg</small>
+                <small>{listLine(r)}</small>
                 <Status value={r.status} />
               </button>))}
           </Loading>
+          </div>
         </div>
       </V2Panel>
-      <div>{sel ? <ReportEditor key={sel} id={sel} codes={codes.data} onChanged={list.reload} onDeleted={() => { setSel(null); list.reload(); }} /> : null}</div>
+      <div className="dpr-main">{!sel ? null : form.code === 'PRINTING'
+        ? <ReportEditor key={sel} id={sel} codes={codes.data} onChanged={list.reload} onDeleted={() => { setSel(null); list.reload(); }} />
+        : <DailyReportForm key={sel} id={sel} onChanged={list.reload} onDeleted={() => { setSel(null); list.reload(); }} />}</div>
     </div>
   );
 }
@@ -108,12 +113,9 @@ function ReportEditor({ id, codes, onChanged, onDeleted }) {
   const r = st.data;
   const [f, setF] = useState(null);
   const [dirty, setDirty] = useState(false);
-  const [ret, setRet] = useState(null);
-  const [del, setDel] = useState(false);
   const [printing, setPrinting] = useState(false);
   const act = useAction();
   const { can } = usePerms();
-  const { user } = useAuth();
   useEffect(() => { if (r) { setF(toForm(r)); setDirty(false); } }, [r]);
   useEffect(() => {
     if (!printing) return undefined;
@@ -136,12 +138,6 @@ function ReportEditor({ id, codes, onChanged, onDeleted }) {
     after(res);
     return res;
   }
-  async function submit() {
-    if (dirty && !(await save(true))) return;
-    after(await act.run(() => v6.dailyReportAction(id, 'submit'), 'Report submitted for checking.'));
-  }
-  const step = async (a, msg) => after(await act.run(() => v6.dailyReportAction(id, a), msg));
-  const mine = (who) => who && who === user;
   const cell = (props) => <input className="v6-cell" readOnly={!editable} {...props} />;
   const numCell = (props) => cell({ type: 'number', min: 0, step: 'any', className: 'v6-cell nospin dpr-num', ...props });
   const po = r.po || {};
@@ -293,34 +289,9 @@ function ReportEditor({ id, codes, onChanged, onDeleted }) {
               placeholder="e.g. 75 kg balance: core and edge trim" onChange={(e) => upd({ reconciliation: e.target.value })} /></Field>
           </div>
 
-          <div className="dpr-sign">
-            <div><span>Prepared by</span><b>{r.preparedBy || '—'}</b><small>{when(r.preparedAt)}</small></div>
-            <div><span>Checked by</span><b>{r.checkedBy || '—'}</b><small>{when(r.checkedAt)}</small></div>
-            <div><span>Approved by</span><b>{r.approvedBy || '—'}</b><small>{when(r.approvedAt)}</small></div>
-          </div>
-          <div className="dpr-actions">
-            {editable && <button className="btn btn-s dpr-del" onClick={() => setDel(true)}>Delete draft</button>}
-            {editable && <button className="btn btn-b" disabled={act.busy || !dirty} onClick={() => save(false)}>{dirty ? 'Save draft' : 'Saved'}</button>}
-            {editable && <button className="btn btn-g" disabled={act.busy || t.balanceKg < 0} onClick={submit}>Submit for checking</button>}
-            {r.status === 'SUBMITTED' && can('DPR_CHECK') && (mine(r.preparedBy)
-              ? <span className="v6-muted">You prepared this report — someone else checks it.</span>
-              : <button className="btn btn-g" disabled={act.busy} onClick={() => step('check', 'Report checked.')}>Mark checked</button>)}
-            {r.status === 'CHECKED' && can('DPR_APPROVE') && (mine(r.preparedBy) || mine(r.checkedBy)
-              ? <span className="v6-muted">You prepared or checked this report — someone else approves it.</span>
-              : <button className="btn btn-g" disabled={act.busy} onClick={() => step('approve', 'Report approved.')}>Approve</button>)}
-            {['SUBMITTED', 'CHECKED'].includes(r.status) && (can('DPR_CHECK') || can('DPR_APPROVE')) &&
-              <button className="btn btn-s" onClick={() => setRet('')}>Return for correction</button>}
-          </div>
+          <DailyReportSign r={r} act={act} editable={editable} dirty={dirty} blocked={t.balanceKg < 0} save={save} onChanged={() => { st.reload(); onChanged(); }} onDeleted={onDeleted} />
         </div>
       </V2Panel>
-      <Confirm open={ret !== null} title="Return the report for correction" busy={act.busy} confirmLabel="Return to production" disabled={!ret || !ret.trim()}
-        onClose={() => setRet(null)} onConfirm={async () => { if (await act.run(() => v6.dailyReportAction(id, 'return', { reason: ret }), 'Report returned to production.')) { setRet(null); st.reload(); onChanged(); } }}>
-        <Field label="What needs correcting (required)"><textarea rows={3} aria-label="Return reason" value={ret || ''} onChange={(e) => setRet(e.target.value)} /></Field>
-      </Confirm>
-      <Confirm open={del} danger title="Delete this draft report" busy={act.busy} confirmLabel="Delete draft" onClose={() => setDel(false)}
-        onConfirm={async () => { if (await act.run(() => v6.deleteDailyReport(id), 'Draft deleted.')) { setDel(false); onDeleted(); } }}>
-        <p>The draft for {r.reportDate} shift {r.shift} and everything entered in it is deleted.</p>
-      </Confirm>
       {printing && <PrintArea><DprPaper r={r} codes={codes} /></PrintArea>}
     </>
   );
@@ -385,5 +356,3 @@ export function DprPaper({ r, codes }) {
     </div>
   );
 }
-
-export const isPrintingOp = (p) => /^PRINTING/i.test(p.operationKey || '') || /^print/i.test(p.department || '');

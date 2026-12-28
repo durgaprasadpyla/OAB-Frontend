@@ -178,7 +178,7 @@ on this table for a sensitive change. Annotations change often.
 | `DISPATCH` | dispatch FG against V6 orders | dispatch, padmin, u1, u2 |
 | `READY_OVERRIDE` | confirm material-ready above allocation | (Super Admin only) |
 | `ORDER_CLOSE` | close / short-close V6 orders | account, padmin |
-| `DPR_CHECK` | "Checked by" on the Daily Production Report – Printing (BLM/PRD/F/05) | pm, ppc |
+| `DPR_CHECK` | "Checked by" on the daily production reports (BLM/PRD/F/01, 05, 08, 10, 12) | pm, ppc |
 | `DPR_APPROVE` | "Approved by" on that report | qc |
 | `ALT_REQUEST` | Request an alternate material on one production order | qc, pm, ppc, planner, plant, stores |
 | `ALT_APPROVE_QC` | The QC approval of an alternate material | qc |

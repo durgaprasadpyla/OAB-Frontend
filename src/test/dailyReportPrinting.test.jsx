@@ -7,7 +7,8 @@ let USER = 'plant1';
 let PERMS = ['PO_EXECUTE'];
 vi.mock('../auth.jsx', () => ({ useAuth: () => ({ user: USER, role: 'plant', realRole: 'plant' }) }));
 
-import DailyReportPrinting, { reportTotals, isPrintingOp } from '../pages/ops/DailyReportPrinting.jsx';
+import DailyReportPrinting, { reportTotals } from '../pages/ops/DailyReportPrinting.jsx';
+import { dailyForm } from '../lib/dailyReport.js';
 
 const res = (body, status = 200) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) });
 
@@ -57,10 +58,15 @@ describe('Daily Production Report – Printing', () => {
   beforeEach(() => { USER = 'plant1'; PERMS = ['PO_EXECUTE']; REPORT = null; });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it('is offered on printing production orders only', () => {
-    expect(isPrintingOp({ operationKey: 'PRINTING_2A' })).toBe(true);
-    expect(isPrintingOp({ operationKey: 'LAMINATION', department: 'Lamination' })).toBe(false);
-    expect(isPrintingOp({ operationKey: 'X', department: 'Printing' })).toBe(true);
+  it('each department gets its own form; a department without one gets none', () => {
+    const code = (p) => (dailyForm(p) || {}).code;
+    expect(code({ operationKey: 'PRINTING_2A' })).toBe('PRINTING');
+    expect(code({ operationKey: 'X', department: 'Printing' })).toBe('PRINTING');
+    expect(code({ operationKey: 'LAMINATION', department: 'Lamination' })).toBe('LAMINATION');
+    expect(code({ operationKey: 'BLOWING' })).toBe('BLOWN');
+    expect(code({ operationKey: 'SLITTING' })).toBe('SLITTING');
+    expect(code({ operationKey: 'POUCHING' })).toBe('POUCHING');
+    expect(code({ operationKey: 'STAY FRESH', department: 'Stay Fresh' })).toBeUndefined();
   });
 
   it('adds up like the paper form: balance = input − output − wastage, flagged rolls are defective, night shifts cross midnight', () => {

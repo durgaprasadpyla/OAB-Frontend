@@ -376,6 +376,19 @@ In this workspace, releasing a planned run creates **one production order per ro
 - **⎙ Print** gives the report in the client's paper format.
 - The report is in kg and metres. It sits alongside the order's Stop quantities and does not change them.
 
+**The other departments' daily reports.** A blown film, lamination, slitting or pouching production order has the same tab with its own form. New report, submit, check, approve, return and print work as above. Grey boxes are worked out for you.
+
+| Tab | Form | What it adds up |
+|---|---|---|
+| **Daily report – Blown Film** | BLM/PRD/F/01 | Material per grade (total, consumed, closing balance), output rolls in kg and metres, wastage by reason, power. Balance = RM used − output − wastage, once material is entered. |
+| **Daily report – Lamination** | BLM/PRD/F/08 | Rolls of substrate 1 and 2 less what is left over, laminated rolls, wastage, adhesive. The balance shows once **Adhesive solid used** is filled in, because the laminate weighs both films and the adhesive. |
+| **Daily report – Slitting** | BLM/PRD/F/10 | Input rolls, output rolls (each picks the input roll it came from), wastage and trimming kept separate. Balance = input − output − wastage − trimming. |
+| **Daily report – Pouching** | BLM/PRD/F/12 | Pouches: total by counter, accepted, hold, rejected and what is not accounted for. Type the **total quantity**; it is not worked out from the counter readings. |
+
+- You cannot submit when a slitting report has more output, wastage and trimming than input, when a lamination balance is more than its rolls weigh, or when accepted + hold + rejected pouches are more than the total.
+- Blown film and lamination only warn when output and wastage are more than the material used.
+- Other departments (Stay Fresh, Punching, Sleeving …) have no daily report form yet.
+
 **Automatic rescheduling when an operation overruns.** If an operation starts late, runs past its slot, finishes late or waits in QC hold, the app automatically moves every **not-yet-started** operation that depends on it. The dependent operation goes to the next free machine window after the earlier one can finish, plus the route's handoff time, and its own dependants follow.
 - Operations that have **already started are never moved**.
 - The check runs after each Start / Resume / Stop / QC / Complete, and whenever the 3-Day Planner, Production Orders or Production Execution boards are opened.

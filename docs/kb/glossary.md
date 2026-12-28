@@ -19,6 +19,7 @@ Terms used across the OAB / BloomFlex screens and this knowledge base.
 | **Production order number (BLM/Prod)** | The number a sale order's production gets, e.g. **BLM/Prod/26/004** (financial year, then the next number). Planned in parts, each part is **(1/n) … (n/n)** and handled like any other production order. |
 | **Operation production order (OPO)** | One route operation of one planned part, e.g. **OPO-000004-01**: started, stopped, QC-checked and completed on its own. |
 | **Daily Production Report – Printing** | The client's form BLM/PRD/F/05 on a printing production order: one per date and shift, input and output rolls in kg and metres, wastage, downtime, prepared → checked → approved. |
+| **Daily Production Report – Blown Film / Lamination / Slitting / Pouching** | The same daily report on the other departments' own forms: BLM/PRD/F/01, F/08, F/10 and F/12. Pouching counts pieces, the others kg and metres. |
 | **Alternate material** | A different item used on ONE production order instead of the BOM material (e.g. 625 mm film for 600 mm). Needs a remark and both QC and Production Manager approval; the JSS BOM is not changed. The extra width is **Alt. material trim**, its own waste item. |
 | **Operations flow switch** | The Super Admin's ON/OFF on Operations → Go-live & switch. OFF returns every login to the old screens (Planning board, Daily Update, Invoice) without deleting anything. |
 | **Weight allowance** | The % added to pouch, sleeve and label weights (default 2 %), set by the Super Admin. |

@@ -221,10 +221,16 @@ and cannot be uploaded. Download with **⬇ PDF** / **⬇ Excel**.
 
 ## ⚙ Operations — daily-report sign-off
 
-**Daily Production Report – Printing.** Who may press **Mark checked** and **Approve** is set on the
+**Daily Production Reports – Printing, Blown Film, Lamination, Slitting and Pouching.** Who may press **Mark checked** and **Approve** is set on the
 Permissions tab: *Check daily production reports* (PM and PPC by default) and *Approve daily
 production reports* (QC by default). Nobody checks or approves a report they prepared,
 and the checker cannot also approve it — so if you mark a report checked, someone else must approve it.
+
+**New boxes on the offset data sheets.** The MK Offset and Thallo templates have a new draft revision
+with the boxes on the client's sheets that were missing (sleeve weight, input film in metres and kg,
+lay-on pressure, repeat length to maintain, print type and, for Thallo, roll diameter and format
+correction). The approved revision stays in use until you approve the new one under **Routes &
+Operations → Machine document templates**.
 
 ## ⏻ Operations go-live and the switch back to the old flow
 

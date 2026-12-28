@@ -46,6 +46,9 @@ function MdsView({ d, onPrint }) {
   );
 }
 
+/** The ink colour of a station, from the approved data sheet — the client's sheets name it beside the station. */
+const colourOf = (d, s) => (d.targets || {})[`station.${s + 1}.color`] || '';
+
 function dprCols(d) { return ((d.template && d.template.fieldSchema && d.template.fieldSchema.dprColumns) || []); }
 
 function DprView({ d, onPrint, onSaved }) {
@@ -79,7 +82,7 @@ function DprView({ d, onPrint, onSaved }) {
             <h3 style={{ fontSize: 13 }}>Ink-key readings · {inkKeys} keys</h3>
             <table className="v6-table"><thead><tr><th>Station</th>{Array.from({ length: inkKeys }, (_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>
               <tbody>{Array.from({ length: stations.count }, (_, s) => (
-                <tr key={s}><td>{s + 1} · {(stations.kinds || [])[s]}</td>{Array.from({ length: inkKeys }, (_, k) => (
+                <tr key={s}><td>{s + 1} · {(stations.kinds || [])[s]}{colourOf(d, s) && <b> · {colourOf(d, s)}</b>}</td>{Array.from({ length: inkKeys }, (_, k) => (
                   <td key={k}><input className="v6-cell" style={{ minWidth: 34, width: 38 }} aria-label={`Station ${s + 1} key ${k + 1}`} readOnly={!editable}
                     value={ink[`${s}.${k}`] || ''} onChange={(e) => setInk((x) => ({ ...x, [`${s}.${k}`]: e.target.value }))} /></td>))}</tr>))}</tbody></table>
           </div>
@@ -167,12 +170,13 @@ export function Paper({ d, doc }) {
       {doc === 'DPR' && (<>
         {schema.inkKeys > 0 && st && (<><div className="sec">Ink-key register · {schema.inkKeys} keys</div>
           <table><thead><tr><th>Station</th>{Array.from({ length: schema.inkKeys }, (_, i) => <th key={i}>{i + 1}</th>)}</tr></thead>
-            <tbody>{Array.from({ length: st.count }, (_, s) => <tr key={s}><td>{s + 1}</td>{Array.from({ length: schema.inkKeys }, (_, k) => <td key={k}>{(d.inkKeys || {})[`${s}.${k}`] || ' '}</td>)}</tr>)}</tbody></table></>)}
+            <tbody>{Array.from({ length: st.count }, (_, s) => <tr key={s}><td>{s + 1}{colourOf(d, s) && ` · ${colourOf(d, s)}`}</td>{Array.from({ length: schema.inkKeys }, (_, k) => <td key={k}>{(d.inkKeys || {})[`${s}.${k}`] || ' '}</td>)}</tr>)}</tbody></table></>)}
         <div className="sec">Roll-wise production readings and wastage</div>
         <table><thead><tr><th>#</th><th>Roll</th><th>Good</th><th>Waste</th><th>Rejected</th>{dprCols(d).map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
           <tbody>{[...(d.dpr || []), ...Array.from({ length: Math.max(0, 4 - (d.dpr || []).length) }, () => null)].map((r, i) => (
             <tr key={i} style={{ height: 22 }}><td>{i + 1}</td><td>{r ? r.rollLabel : ''}</td><td>{r ? num(r.good) : ''}</td><td>{r ? num(r.waste) : ''}</td><td>{r ? num(r.reject) : ''}</td>
-              {dprCols(d).map((c) => <td key={c.key}>{r ? (r.values || {})[c.key] || '' : ''}</td>)}</tr>))}</tbody></table>
+              {dprCols(d).map((c) => <td key={c.key}>{r ? (r.values || {})[c.key] || '' : ''}</td>)}</tr>))}
+            <tr><th /><th>Total</th>{['good', 'waste', 'reject'].map((k) => <th key={k}>{(d.dpr || []).length ? num((d.dpr || []).reduce((a, r) => a + (Number(r[k]) || 0), 0)) : ''}</th>)}<th colSpan={Math.max(1, dprCols(d).length)} /></tr></tbody></table>
       </>)}
       {doc === 'TRAVEL' && (<><div className="sec">Roll traceability · printing → MAP → pouching</div>
         <table><thead><tr><th>Roll</th>{((d.travelTemplate && d.travelTemplate.fieldSchema.dprColumns) || []).map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
