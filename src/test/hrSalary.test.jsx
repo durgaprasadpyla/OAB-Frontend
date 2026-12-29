@@ -26,7 +26,7 @@ const secondWorkday = days.filter((d) => !d.sunday)[1].date;
 
 const line = (over = {}) => ({
   employeeId: 1, empCode: 'E-001', fullName: 'Asha Rao', department: 'Production', designation: 'Supervisor', workLocation: 'Unit 1',
-  joiningDate: '2024-04-01', dutyHours: 8, bankAccountName: 'Asha Rao', bankAccountNo: '1234567890', bankIfsc: 'HDFC0001', bankBranch: 'Kukatpally',
+  joiningDate: '2024-04-01', dutyHours: 8, bankAccountName: 'Asha R Rao', bankAccountNo: '1234567890', bankIfsc: 'HDFC0001', bankBranch: 'Kukatpally',
   uanNo: '101234567890', esiNo: 'ESI-778', pfMemberId: 'AP/HYD/1/1',
   status: 'Unpaid', canPay: true, warnings: [],
   days: { daysInMonth: DAYS_IN, present: 24, weeklyOff: 4, paidLeave: 1, leaveByCode: { CL: 1 }, lop: 1, paidDays: DAYS_IN - 1, canteenDays: 20, otHours: 10, unmarked: 0 },
@@ -146,9 +146,10 @@ describe('HR salaries — the pure pieces', () => {
     expect(b.rows[1]).toEqual(['Place:', 'Hyderabad']);
     expect(b.rows[3][0]).toBe('Request you to make the following payments from our CC account: 50200012345678');
     expect(b.rows[5]).toEqual(['Month:', 'Nov-2026']);
-    expect(b.rows[6]).toEqual(['S.NO', 'Employee Id', 'BENEFICIARY NAME', 'BENEFICIARY ACCOUNT NO', 'IFSC CODE', 'BRANCH', 'AMOUNT', 'Description']);
-    expect(b.rows[7]).toEqual([1, 'E-001', 'Asha Rao', '1234567890', 'HDFC0001', 'Kukatpally', 16191, 'Salary Nov-2026']);
-    expect(b.rows[8]).toEqual(['TOTAL', '', '', '', '', '', 16191, '']);
+    expect(b.rows[6]).toEqual(['S.NO', 'Employee Id', 'Employee Name', 'BENEFICIARY NAME', 'BENEFICIARY ACCOUNT NO', 'IFSC CODE', 'BRANCH', 'GROSS SALARY', 'AMOUNT', 'Description']);
+    // the employee's own name after the code; the bank's beneficiary (account holder) name next; the monthly gross before the amount paid
+    expect(b.rows[7]).toEqual([1, 'E-001', 'Asha Rao', 'Asha R Rao', '1234567890', 'HDFC0001', 'Kukatpally', 18000, 16191, 'Salary Nov-2026']);
+    expect(b.rows[8]).toEqual(['TOTAL', '', '', '', '', '', '', 18000, 16191, '']);
     expect(b.rows.flat()).toContain('Authorized Signatory');
     expect(b).toMatchObject({ count: 1, total: 16191, left: 1 });
   });
@@ -313,7 +314,7 @@ describe('HR salaries — Salary processing', () => {
     expect(saved.find((x) => x.hrPath === `salary-run/${MONTH}/pay`).body).toEqual({ employeeIds: [1], paidOn: `${MONTH}-30` });
     await waitFor(() => expect(exported.length).toBe(1));
     expect(exported[0].name).toBe(`Bank_Sheet_${monthShort(MONTH)}_${MONTH}-30.xlsx`);
-    expect(exported[0].rows.find((r) => r[1] === 'E-001')).toEqual([1, 'E-001', 'Asha Rao', '1234567890', 'HDFC0001', 'Kukatpally', 16191, `Salary ${monthShort(MONTH)}`]);
+    expect(exported[0].rows.find((r) => r[1] === 'E-001')).toEqual([1, 'E-001', 'Asha Rao', 'Asha R Rao', '1234567890', 'HDFC0001', 'Kukatpally', 18000, 16191, `Salary ${monthShort(MONTH)}`]);
     expect(localStorage.getItem('blm_bank_debit_account')).toBe('50200012345678');
     await waitFor(() => expect(screen.getByText(/1 salary paid/)).toBeInTheDocument());
   });

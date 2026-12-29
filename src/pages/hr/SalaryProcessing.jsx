@@ -79,7 +79,7 @@ function SalaryRun() {
   function downloadBank(ls, paidOn, debit) {
     const b = bankSheetRows(ls, { month, paidOn, debitAccount: debit });
     if (!b.count) { flash('y', 'None of these employees has a bank account on file — pay them by hand.'); return b; }
-    exportSheets([{ name: 'Bank Sheet', rows: b.rows, widths: [7, 12, 28, 22, 14, 18, 12, 16] }], `Bank_Sheet_${monthShort(month)}_${paidOn}.xlsx`);
+    exportSheets([{ name: 'Bank Sheet', rows: b.rows, widths: [7, 12, 26, 26, 22, 14, 18, 14, 12, 16] }], `Bank_Sheet_${monthShort(month)}_${paidOn}.xlsx`);
     return b;
   }
 

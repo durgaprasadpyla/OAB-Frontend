@@ -270,7 +270,8 @@ come cannot be ticked.
    letter)** — the account is remembered on this computer.
 3. Click **🏦 Pay and download the bank letter**. The salaries are frozen as paid, the advance
    instalments are booked, and the **Bank Sheet** Excel downloads: the letter to the bank with every
-   bank-paid employee's account, IFSC, branch and amount, and the total.
+   bank-paid employee's ID, name, beneficiary (account holder) name, account, IFSC, branch, monthly
+   gross salary and the amount paid, and the totals.
 
 A paid line shows **✓ Paid &lt;date&gt;**; it no longer moves if attendance, rates or holidays change.
 **⬇ Bank letter (paid)** downloads the letter again for a paid date. **Undo** takes a payment back

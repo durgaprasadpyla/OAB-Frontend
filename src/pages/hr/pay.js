@@ -116,7 +116,8 @@ const r2 = (v) => Math.round(num(v) * 100) / 100;
 
 /**
  * The bank letter of the client's "Bank Sheet": date, place, the request to pay from
- * the company's account, the month, one row per employee, the total, the signature.
+ * the company's account, the month, one row per employee (code, name, then the bank's
+ * beneficiary name and account, the monthly gross, the amount paid), the totals, the signature.
  */
 export function bankSheetRows(lines, { month, paidOn, debitAccount = '', place = 'Hyderabad' }) {
   const dd = String(paidOn || '').slice(0, 10).split('-');
@@ -129,16 +130,17 @@ export function bankSheetRows(lines, { month, paidOn, debitAccount = '', place =
     [`Request you to make the following payments from our CC account: ${debitAccount}`.trim()],
     [],
     ['Month:', monthShort(month)],
-    ['S.NO', 'Employee Id', 'BENEFICIARY NAME', 'BENEFICIARY ACCOUNT NO', 'IFSC CODE', 'BRANCH', 'AMOUNT', 'Description'],
+    ['S.NO', 'Employee Id', 'Employee Name', 'BENEFICIARY NAME', 'BENEFICIARY ACCOUNT NO', 'IFSC CODE', 'BRANCH', 'GROSS SALARY', 'AMOUNT', 'Description'],
   ];
-  let total = 0;
+  let total = 0, grossTotal = 0;
   payable.forEach((l, i) => {
     const amt = r2(l.netSalary);
     total += amt;
-    rows.push([i + 1, l.empCode || '', l.bankAccountName || l.fullName || '', String(l.bankAccountNo || ''), l.bankIfsc || '', l.bankBranch || '',
-      amt, `Salary ${monthShort(month)}`]);
+    grossTotal += r2(l.gross);
+    rows.push([i + 1, l.empCode || '', l.fullName || '', l.bankAccountName || l.fullName || '', String(l.bankAccountNo || ''), l.bankIfsc || '', l.bankBranch || '',
+      r2(l.gross), amt, `Salary ${monthShort(month)}`]);
   });
-  rows.push(['TOTAL', '', '', '', '', '', r2(total), '']);
+  rows.push(['TOTAL', '', '', '', '', '', '', r2(grossTotal), r2(total), '']);
   rows.push([], [], ['For Bloomflex Pvt Ltd'], [], [], ['Authorized Signatory']);
   return { rows, count: payable.length, total: r2(total), left: lines.length - payable.length };
 }
