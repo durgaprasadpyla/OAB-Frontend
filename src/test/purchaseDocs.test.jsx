@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { readAttachment, readAttachments, MAX_PDF_BYTES } from '../lib/attach.js';
-import { PurchaseOrderDoc, poTotals } from '../components/PurchaseOrderDoc.jsx';
+import { PurchaseOrderDoc, poLineMicrons, poTotals } from '../components/PurchaseOrderDoc.jsx';
 
 /** A File stub good enough for the FileReader paths under test. */
 function fakeFile(name, type, size = 10) {
@@ -159,5 +159,39 @@ describe('PurchaseOrderDoc', () => {
   it('omits the notes block when the PO has none', () => {
     render(<PurchaseOrderDoc po={{ ...po, notes: '' }} asl={asl} />);
     expect(screen.queryByText('Deliver in one lot')).not.toBeInTheDocument();
+  });
+});
+
+describe('PurchaseOrderDoc — microns (30.12)', () => {
+  const line = (o) => ({ unit: 'Kg', qty: 10, rate: 1, amount: 10, ...o });
+  const asl = [
+    { company: 'Mavish', itemCode: 'BLM1', specificMaterial: '720 MM', microns: '35' },
+    { company: 'Mavish', itemCode: 'BLM2', specificMaterial: '500 MM', microns: '20' },
+    { company: 'Mavish', itemCode: 'BLM3', specificMaterial: '500 MM', microns: '25' },
+    { company: 'Other', itemCode: 'BLM9', specificMaterial: '600 MM', microns: '51' },
+  ];
+  const po = (items) => ({ poNum: 'P1', supplier: 'Mavish', gstPercent: 18, items });
+
+  it('prints each line’s microns in its own column, the totals still aligned', () => {
+    render(<PurchaseOrderDoc po={po([line({ item: '720 MM', microns: '30' }), line({ item: 'Core' })])} asl={asl} />);
+    const table = screen.getByText('Item Description').closest('table');
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Sl.', 'Item Description', 'Microns', 'UOM', 'Qty.', 'Unit Price', 'Amount']);
+    expect(within(screen.getByText('720 MM').closest('tr')).getByText('30 MIC')).toBeInTheDocument();
+    expect(screen.getByText('Core').closest('tr').cells[2].textContent).toBe('-');
+    [...table.rows].forEach((r) => expect([...r.cells].reduce((n, c) => n + c.colSpan, 0)).toBe(7));
+  });
+
+  it('has no microns column when no line has any', () => {
+    render(<PurchaseOrderDoc po={po([line({ item: 'Cyan Ink' })])} asl={asl} />);
+    expect(screen.queryByText('Microns')).toBeNull();
+  });
+
+  it('reads an older line off the supplier list, and never guesses between two', () => {
+    const p = po([]);
+    expect(poLineMicrons(p, { item: '720 MM', microns: '30', itemCode: 'BLM1' }, asl)).toBe('30');   // the order's own figure wins
+    expect(poLineMicrons(p, { item: 'x', itemCode: 'blm3' }, asl)).toBe('25');
+    expect(poLineMicrons(p, { item: '720 mm' }, asl)).toBe('35');
+    expect(poLineMicrons(p, { item: '500 MM' }, asl)).toBe('');    // 20 or 25
+    expect(poLineMicrons(p, { item: '600 MM' }, asl)).toBe('');    // another supplier's
   });
 });

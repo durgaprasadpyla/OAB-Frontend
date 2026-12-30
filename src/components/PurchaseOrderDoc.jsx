@@ -38,6 +38,24 @@ export function poTotals(po, asl) {
   return { items, gstPct, subTotal, gstAmt, grandTotal: subTotal + gstAmt, supplier };
 }
 
+/**
+ * The microns a PO line prints (30.12: "the micron specifications for SKUs are not
+ * visible in the PDF"). The line's own figure — what was ordered — comes first. A PO
+ * raised before lines carried it (29.09) is read off the Approved Supplier List: by the
+ * item code, else by this supplier's rows of that description. "720 MM" comes in more
+ * than one micron, so when the rows disagree nothing is printed rather than a guess.
+ */
+export function poLineMicrons(po, line, asl) {
+  const t = (v) => String(v == null ? '' : v).trim();
+  const low = (v) => t(v).toLowerCase();
+  if (t(line?.microns)) return t(line.microns);
+  const code = low(line?.itemCode); const desc = low(line?.item);
+  const rows = (asl || []).filter((r) => (code ? low(r.itemCode) === code
+    : desc && low(r.company) === low(po?.supplier) && low(r.specificMaterial) === desc));
+  const found = [...new Set(rows.map((r) => t(r.microns)))];
+  return found.length === 1 ? found[0] : '';
+}
+
 const cell = { padding: '4px 5px', borderBottom: '0.5px solid #dde3f0' };
 const tcLabel = { background: '#e8f0fe', fontWeight: 700, border: '0.5px solid #c0cce0', padding: '3px 6px', whiteSpace: 'nowrap' };
 const tcVal = { border: '0.5px solid #c0cce0', padding: '3px 6px' };
@@ -52,6 +70,10 @@ export function PurchaseOrderDoc({ po, asl, innerRef }) {
   const { items, gstPct, subTotal, grandTotal, supplier } = poTotals(po, asl);
   const rawTerms = String((po && po.paymentTerms) || supplier.paymentTerms || '').trim();
   const payTerms = isNoLimit(rawTerms) ? '' : rawTerms;
+  // The column is there only when a line has microns — a PO for inks or cores has none.
+  const microns = items.map((it) => poLineMicrons(po, it, asl));
+  const showMic = microns.some(Boolean);
+  const span = showMic ? 5 : 4;
   return (
     <div ref={innerRef} className="po-doc" style={{ width: 794, background: '#fff', color: '#111', fontFamily: 'Arial, sans-serif' }}>
       <div style={{ border: '2px solid #1a3a6b', minHeight: 1100, display: 'flex', flexDirection: 'column' }}>
@@ -91,6 +113,7 @@ export function PurchaseOrderDoc({ po, asl, innerRef }) {
             <thead><tr style={{ background: '#1a3a6b', color: '#fff' }}>
               <th style={{ ...th, textAlign: 'center', width: 24 }}>Sl.</th>
               <th style={{ ...th, textAlign: 'left' }}>Item Description</th>
+              {showMic && <th style={{ ...th, textAlign: 'center', width: 70 }}>Microns</th>}
               <th style={{ ...th, textAlign: 'center', width: 50 }}>UOM</th>
               <th style={{ ...th, textAlign: 'center', width: 55 }}>Qty.</th>
               <th style={{ ...th, textAlign: 'center', width: 76 }}>Unit Price</th>
@@ -101,6 +124,7 @@ export function PurchaseOrderDoc({ po, asl, innerRef }) {
                 <tr key={i} style={{ background: i % 2 ? '#f0f4ff' : '#fff' }}>
                   <td style={{ ...cell, textAlign: 'center' }}>{i + 1}</td>
                   <td style={{ ...cell, textAlign: 'left' }}><strong>{it.item}</strong></td>
+                  {showMic && <td style={{ ...cell, textAlign: 'center' }}><strong>{microns[i] ? (/^[\d.]+$/.test(microns[i]) ? `${microns[i]} MIC` : microns[i]) : '-'}</strong></td>}
                   <td style={{ ...cell, textAlign: 'center' }}>{it.unit || '-'}</td>
                   <td style={{ ...cell, textAlign: 'center' }}>{inr(it.qty)}</td>
                   <td style={{ ...cell, textAlign: 'right' }}>{num(it.rate).toFixed(2)}</td>
@@ -108,12 +132,12 @@ export function PurchaseOrderDoc({ po, asl, innerRef }) {
                 </tr>
               ))}
               <tr style={{ background: '#e8f0fe' }}>
-                <td colSpan={4} style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>Sub Total</td>
+                <td colSpan={span} style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>Sub Total</td>
                 <td style={{ ...cell, textAlign: 'center', fontWeight: 700 }}>GST {gstPct}%</td>
                 <td style={{ ...cell, textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' }}>{inr(subTotal, 2)}</td>
               </tr>
               <tr style={{ background: '#1a3a6b', color: '#fff' }}>
-                <td colSpan={4} style={{ padding: '4px 6px', fontStyle: 'italic', fontSize: 9, textAlign: 'left' }}>
+                <td colSpan={span} style={{ padding: '4px 6px', fontStyle: 'italic', fontSize: 9, textAlign: 'left' }}>
                   {poWords(grandTotal)}
                 </td>
                 <td style={{ ...cell, textAlign: 'right', fontWeight: 800 }}>Total</td>
