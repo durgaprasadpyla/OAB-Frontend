@@ -34,8 +34,10 @@ export async function saveDocPdf(el, filename, opts = {}) {
     scale,
     useCORS: true,
     backgroundColor: '#ffffff',
-    width: el.scrollWidth,
-    height: el.scrollHeight,
+    // offset* includes the element's own border; scroll* does not, which cut the
+    // right and bottom lines of the frame off the sheet.
+    width: Math.max(el.offsetWidth, el.scrollWidth),
+    height: Math.max(el.offsetHeight, el.scrollHeight),
     windowWidth: 794,          // 210 mm at 96 dpi — the width the .inv sheet is authored at
   });
 
