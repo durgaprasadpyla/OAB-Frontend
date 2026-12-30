@@ -142,3 +142,34 @@ describe('packing list prints in the item\'s own unit', () => {
     expect(k).toMatchObject({ totalQty: 225.5, bags: [{ from: 1, to: '', qty: '' }] });
   });
 });
+
+// 30.12: "no of reels, packing weight and gross weight … only for the kgs one not pcs one"
+describe('reels, packing and gross weight on a Kgs item', () => {
+  const film = { jobName: 'Vanilla Sandwich', spec: 'KG1', totalQty: 226, dispatchForm: 'roll', bags: [{ from: 1, to: 2, qty: 80 }, { from: 3, to: 3, qty: 66 }] };
+  const pouch = { jobName: 'Pouch A', spec: 'PC1', totalQty: 100, dispatchForm: 'pouch', bags: [{ from: 1, to: 2, qty: 50 }] };
+  const type = (label, i, value) => fireEvent.change(screen.getAllByLabelText(label)[i], { target: { value } });
+
+  it('gross = net + packing per bag, totalled over the bags, on screen and in print', () => {
+    const { win } = stubPrintWindow();
+    render(<Harness initial={[film]} />);
+    type('No. of reels', 0, '4'); type('Packing weight', 0, '1.5');
+    expect(screen.getAllByLabelText('Gross weight').map((x) => x.textContent)).toEqual(['81.5', '—']);
+    const totals = () => [...screen.getByText('Sub-total').closest('tr').children].slice(1, 4).map((x) => x.textContent);
+    expect(totals()).toEqual(['—', '—', '—']);            // the last bag is not weighed yet
+    type('No. of reels', 1, '3'); type('Packing weight', 1, '1.2');
+    expect(totals()).toEqual(['11', '4.2', '230.2']);     // 2×4+3 · 2×1.5+1.2 · 226+4.2
+    fireEvent.click(screen.getByRole('button', { name: /🖨 Print/i }));
+    ['No. of Reels', 'Packing Wt (kgs)', 'Gross Wt (kgs)', '>81.5<', '>67.2<', '>230.2<'].forEach((t) => expect(win.written).toContain(t));
+  });
+
+  it('a pieces list has none of them; a mixed one leaves the pieces item blank', () => {
+    const { win } = stubPrintWindow();
+    const r = render(<Harness initial={[pouch]} />);
+    expect(screen.queryByText('No. of Reels')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /🖨 Print/i }));
+    expect(win.written).not.toMatch(/Reels|Gross/);
+    r.unmount();
+    render(<Harness initial={[film, pouch]} />);
+    expect(screen.getAllByLabelText('No. of reels')).toHaveLength(2);   // the film's two bag lines only
+  });
+});

@@ -252,6 +252,9 @@ proforma and packing list comes from the dispatch form:
    Every line and total prints in the item's own invoice unit; an invoice with both shows each
    total separately (*520.5 kgs + 45,000 pcs*). A red note warns when the bags add up to more
    than the invoice.
+   For items billed in **Kgs** only, each bag line also has **No. of Reels** and **Packing Wt
+   (kgs)**, both per bag. **Gross Wt** = net weight (Qty Per Bag) + packing weight, worked out by
+   the app. The sub-total multiplies them by the number of bags. Pcs items do not have these.
 3. Use **🖨 Print**, **⬇ Download PDF**, **💾 Save & Close** or **✕ Close**. Closing saves the bag
    ranges with the invoice, so the register re-opens them later. A green dot (**📦 PL ●**) marks
    invoices with a saved packing list.

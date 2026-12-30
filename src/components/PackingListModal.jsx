@@ -33,6 +33,23 @@ const itemBags = (it) => (it.bags || []).reduce((s, b) => s + bagCount(b), 0);
 const itemDispatched = (it) => r3((it.bags || []).reduce((s, b) => s + rowDispatched(b), 0));
 
 /**
+ * 30.12: an item billed in Kgs also carries, per bag, the number of reels and the packing
+ * weight; gross = net (the bag's qty) + packing. Items in pieces do not have these.
+ */
+const isKgs = (unit) => /^kg/i.test(String(unit || ''));
+const given = (v) => v !== '' && v != null;
+const bagGross = (b) => (given(b.qty) && given(b.pack) ? r3(num(b.qty) + num(b.pack)) : null);
+/** Totals over all bags: a weight is left out ('') until every bag carries it. */
+function reelTotals(it) {
+  const rows = (it.bags || []).filter((b) => bagCount(b) > 0 && given(b.qty));
+  const all = (k) => rows.length > 0 && rows.every((b) => given(b[k]));
+  const sum = (f) => r3(rows.reduce((s, b) => s + bagCount(b) * f(b), 0));
+  const pack = all('pack') ? sum((b) => num(b.pack)) : '';
+  return { reels: all('reels') ? sum((b) => int(b.reels)) : '', pack, gross: pack === '' ? '' : r3(itemDispatched(it) + pack) };
+}
+const show = (v) => (v === '' || v == null ? '—' : grp(v));
+
+/**
  * "225 kgs", or "520.5 kgs + 45,000 pcs" when the invoice mixes units — kilograms
  * and pieces are never added together.
  */
@@ -85,6 +102,8 @@ export default function PackingListModal({ items, setItems, invNo, header, lines
   const h = header || {};
   const rows = items || [];
   const unitOf = (it) => invoiceUnitFor(it, modsBlob).toLowerCase();
+  const anyKgs = rows.some((it) => isKgs(unitOf(it)));   // the reel / weight columns appear only then
+  const cols = anyKgs ? 8 : 5;
 
   const dispLoc = (lines && lines[0] && lines[0].dispLoc) || h.placeOfSupply || '';
   const warehouse = h.warehouseName || '';
@@ -205,7 +224,8 @@ export default function PackingListModal({ items, setItems, invNo, header, lines
             <thead>
               <tr style={{ background: '#0e6fb8', color: '#fff' }}>
                 <th colSpan={2} style={{ textAlign: 'center', width: 170 }}>Bag No.</th>
-                <th style={{ textAlign: 'right', width: 120 }}>Qty Per Bag</th>
+                <th style={{ textAlign: 'right', width: anyKgs ? 90 : 120 }}>Qty Per Bag</th>
+                {anyKgs && <><th style={{ textAlign: 'right' }}>No. of Reels</th><th style={{ textAlign: 'right' }}>Packing Wt (kgs)</th><th style={{ textAlign: 'right' }}>Gross Wt (kgs)</th></>}
                 <th style={{ textAlign: 'right' }}>Bags &times; Qty = Dispatched</th>
                 <th style={{ width: 44 }} />
               </tr>
@@ -216,12 +236,14 @@ export default function PackingListModal({ items, setItems, invNo, header, lines
                 const totalBags = itemBags(item);
                 const unit = unitOf(item);
                 const measured = isMeasured(unit);
+                const kgs = isKgs(unit);
+                const tot = kgs ? reelTotals(item) : null;
                 const over = Number(item.totalQty) > 0 ? r3(dispatched - Number(item.totalQty)) : 0;
                 const complete = dispatched >= Number(item.totalQty) && Number(item.totalQty) > 0;
                 return (
                   <Fragment key={ii}>
                     <tr style={{ background: '#eef4fc' }}>
-                      <td colSpan={5} style={{ padding: '7px 10px', fontSize: 11, fontWeight: 700, borderBottom: '2px solid #C5DFC8' }}>
+                      <td colSpan={cols} style={{ padding: '7px 10px', fontSize: 11, fontWeight: 700, borderBottom: '2px solid #C5DFC8' }}>
                         {item.jobName || item.spec}
                         <span style={{ fontWeight: 400, color: '#555', fontSize: 10, marginLeft: 8 }}>
                           Invoice Qty: <strong>{grp(item.totalQty)}</strong> {unit}
@@ -260,6 +282,21 @@ export default function PackingListModal({ items, setItems, invNo, header, lines
                               style={{ width: 80, height: 26, border: '1px solid #ccc', borderRadius: 4, padding: '0 6px', fontSize: 12, textAlign: 'right' }}
                             />
                           </td>
+                          {anyKgs && (kgs ? (
+                            <>
+                              <td style={{ padding: '3px 6px', textAlign: 'right' }}>
+                                <input type="text" inputMode="numeric" placeholder="Reels" aria-label="No. of reels" value={bag.reels ?? ''}
+                                  onChange={(e) => setBag(ii, bi, { reels: typedQty(e.target.value, false, bag.reels) })}
+                                  style={{ width: 60, height: 26, border: '1px solid #ccc', borderRadius: 4, padding: '0 6px', fontSize: 12, textAlign: 'right' }} />
+                              </td>
+                              <td style={{ padding: '3px 6px', textAlign: 'right' }}>
+                                <input type="text" inputMode="decimal" placeholder="Packing" aria-label="Packing weight" value={bag.pack ?? ''}
+                                  onChange={(e) => setBag(ii, bi, { pack: typedQty(e.target.value, true, bag.pack ?? '') })}
+                                  style={{ width: 70, height: 26, border: '1px solid #ccc', borderRadius: 4, padding: '0 6px', fontSize: 12, textAlign: 'right' }} />
+                              </td>
+                              <td style={{ padding: '4px 8px', textAlign: 'right', fontSize: 12, fontWeight: 700 }} aria-label="Gross weight">{show(bagGross(bag))}</td>
+                            </>
+                          ) : <td colSpan={3} />)}
                           <td style={{ padding: '4px 8px', textAlign: 'right', fontSize: 11 }}>
                             {hasTo && hasQty
                               ? <strong style={{ color: '#0e6fb8' }}>{nBags} bags &times; {grp(num(bag.qty))} = {grp(rowDispatched(bag))} {unit}</strong>
@@ -294,6 +331,9 @@ export default function PackingListModal({ items, setItems, invNo, header, lines
                     })}
                     <tr style={{ background: '#D4EDDA' }}>
                       <td colSpan={3} style={{ padding: '5px 10px', fontSize: 11, color: '#155724', fontWeight: 600 }}>Sub-total</td>
+                      {anyKgs && (kgs
+                        ? [tot.reels, tot.pack, tot.gross].map((v, k) => <td key={k} style={{ padding: '5px 8px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: '#155724' }}>{show(v)}</td>)
+                        : <td colSpan={3} />)}
                       <td style={{ padding: '5px 8px', textAlign: 'right', fontSize: 11, fontWeight: 700, color: '#155724' }}>{totalBags} bags | {grp(dispatched)} {unit}</td>
                       <td />
                     </tr>
@@ -301,7 +341,7 @@ export default function PackingListModal({ items, setItems, invNo, header, lines
                 );
               })}
               <tr style={{ background: '#0e6fb8', color: '#fff' }}>
-                <td colSpan={3} style={{ padding: '7px 10px', fontSize: 12, fontWeight: 700 }}>GRAND TOTAL</td>
+                <td colSpan={anyKgs ? 6 : 3} style={{ padding: '7px 10px', fontSize: 12, fontWeight: 700 }}>GRAND TOTAL</td>
                 <td style={{ padding: '7px 8px', textAlign: 'right', fontSize: 12, fontWeight: 700 }}>{grandBags} bags | {totalByUnit(rows, unitOf)}</td>
                 <td />
               </tr>
@@ -328,13 +368,16 @@ const esc = (v) => String(v == null ? '' : v)
  */
 function buildPlPrintDoc({ rows, invNo, h, dispLoc, warehouse, billAddr, shipAddr, unitOf }) {
   let itemsHtml = '';
+  const anyKgs = (rows || []).some((it) => isKgs(unitOf(it)));
+  const cell = (v, css) => '<td style="padding:5px 8px;text-align:right;' + css + '">' + v + '</td>';
   let grandBags = 0;
   (rows || []).forEach((item) => {
     const dispatched = itemDispatched(item);
     const totalBags = itemBags(item);
     grandBags += totalBags;
     const unit = esc(unitOf(item));
-    itemsHtml += '<tr style="background:#eef4fc"><td colspan="3" style="padding:7px 10px;font-size:11px;font-weight:700;border-bottom:2px solid #C5DFC8">'
+    const kgs = isKgs(unitOf(item));
+    itemsHtml += '<tr style="background:#eef4fc"><td colspan="' + (anyKgs ? 6 : 3) + '" style="padding:7px 10px;font-size:11px;font-weight:700;border-bottom:2px solid #C5DFC8">'
       + esc(item.jobName || item.spec) + '<span style="font-weight:400;color:#555;font-size:10px;margin-left:8px">Invoice Qty: <strong>'
       + grp(item.totalQty) + '</strong> ' + unit + '</span></td></tr>';
     (item.bags || []).forEach((bag) => {
@@ -348,13 +391,17 @@ function buildPlPrintDoc({ rows, invNo, h, dispLoc, warehouse, billAddr, shipAdd
       itemsHtml += '<tr style="border-bottom:1px solid #eee">'
         + '<td style="padding:5px 10px;text-align:center;font-size:14px;font-weight:600">' + label + '</td>'
         + '<td style="padding:5px 10px;text-align:right;font-size:14px">' + (hasQty ? grp(qty) : '') + '</td>'
+        + (!anyKgs ? '' : !kgs ? '<td colspan="3"></td>'
+          : cell(given(bag.reels) ? grp(int(bag.reels)) : '', 'font-size:14px') + cell(given(bag.pack) ? grp(num(bag.pack)) : '', 'font-size:14px')
+            + cell(bagGross(bag) == null ? '' : grp(bagGross(bag)), 'font-size:14px;font-weight:600'))
         + '<td style="padding:5px 10px;text-align:right;font-size:13px;color:#0e6fb8;font-weight:600">'
         + (hasTo && hasQty ? nBags + ' bag(s) = ' + grp(rowDispatched(bag)) + ' ' + unit : '') + '</td></tr>';
     });
     itemsHtml += '<tr style="background:#D4EDDA"><td style="padding:5px 10px;font-size:11px;color:#155724;font-weight:600" colspan="2">Sub-total</td>'
+      + (!anyKgs ? '' : !kgs ? '<td colspan="3"></td>' : Object.values(reelTotals(item)).map((v) => cell(v === '' ? '' : grp(v), 'font-size:11px;font-weight:700;color:#155724')).join(''))
       + '<td style="padding:5px 8px;text-align:right;font-size:11px;font-weight:700;color:#155724">' + totalBags + ' bags | ' + grp(dispatched) + ' ' + unit + '</td></tr>';
   });
-  itemsHtml += '<tr style="background:#0e6fb8;color:#fff"><td colspan="2" style="padding:7px 10px;font-size:12px;font-weight:700">GRAND TOTAL</td>'
+  itemsHtml += '<tr style="background:#0e6fb8;color:#fff"><td colspan="' + (anyKgs ? 5 : 2) + '" style="padding:7px 10px;font-size:12px;font-weight:700">GRAND TOTAL</td>'
     + '<td style="padding:7px 8px;text-align:right;font-size:12px;font-weight:700">' + grandBags + ' bags | ' + esc(totalByUnit(rows || [], unitOf)) + '</td></tr>';
 
   const css = '@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:14pt;color:#111;margin:0}'
@@ -384,7 +431,8 @@ function buildPlPrintDoc({ rows, invNo, h, dispLoc, warehouse, billAddr, shipAdd
     + '</td></tr></table></td></tr></table>'
     + '<table><thead><tr style="background:#0e6fb8;color:#fff">'
     + '<th style="text-align:center;width:100px">Bag No.</th>'
-    + '<th style="text-align:right;width:120px">Qty Per Bag</th>'
+    + '<th style="text-align:right;width:' + (anyKgs ? 80 : 120) + 'px">Qty Per Bag</th>'
+    + (anyKgs ? ['No. of Reels', 'Packing Wt (kgs)', 'Gross Wt (kgs)'].map((t) => '<th style="text-align:right">' + t + '</th>').join('') : '')
     + '<th style="text-align:right">Bags &times; Qty = Dispatched</th>'
     + '</tr></thead><tbody>' + itemsHtml + '</tbody></table>'
     + '<div style="margin-top:16px;display:flex;justify-content:space-between;font-size:9pt;color:#555">'
