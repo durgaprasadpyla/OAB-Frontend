@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { readAttachment, readAttachments, MAX_PDF_BYTES } from '../lib/attach.js';
-import { PurchaseOrderDoc, poLineMicrons, poTotals } from '../components/PurchaseOrderDoc.jsx';
+import PurchaseOrderModal, { PurchaseOrderDoc, poLineMicrons, poTotals } from '../components/PurchaseOrderDoc.jsx';
 
 /** A File stub good enough for the FileReader paths under test. */
 function fakeFile(name, type, size = 10) {
@@ -193,5 +193,21 @@ describe('PurchaseOrderDoc — microns (30.12)', () => {
     expect(poLineMicrons(p, { item: '720 mm' }, asl)).toBe('35');
     expect(poLineMicrons(p, { item: '500 MM' }, asl)).toBe('');    // 20 or 25
     expect(poLineMicrons(p, { item: '600 MM' }, asl)).toBe('');    // another supplier's
+  });
+});
+
+describe('Download PDF', () => {
+  it('saves the PO compressed — uncompressed it was a 14 MB file', async () => {
+    const made = []; const save = vi.fn();
+    window.html2canvas = vi.fn(async () => ({ width: 1588, height: 2200, toDataURL: () => 'data:image/png;base64,AA' }));
+    window.jspdf = { jsPDF: function JsPDF(o) {
+      made.push(o);
+      return { internal: { pageSize: { getWidth: () => 210, getHeight: () => 297 } }, addImage: vi.fn(), addPage: vi.fn(), save };
+    } };
+    render(<PurchaseOrderModal po={{ poNum: 'BLM/PUR/1', supplier: 'A', items: [] }} asl={[]} onClose={() => {}} />);
+    fireEvent.click(screen.getByText(/Download PDF/));
+    await waitFor(() => expect(save).toHaveBeenCalledWith('Bloomflex_PO_BLM-PUR-1.pdf'));
+    expect(made[0].compress).toBe(true);
+    delete window.html2canvas; delete window.jspdf;
   });
 });

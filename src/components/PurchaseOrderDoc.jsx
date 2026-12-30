@@ -222,7 +222,7 @@ export default function PurchaseOrderModal({ po, asl, onClose }) {
           <button className="btn btn-s" onClick={() => printElement(docRef.current)}>🖨 Print</button>
           <button
             className="btn btn-g"
-            onClick={() => saveDocPdf(docRef.current, 'Bloomflex_PO_' + String(po.poNum).replace(/\//g, '-') + '.pdf', { scale: 2, margin: 8, compress: false })}
+            onClick={() => saveDocPdf(docRef.current, 'Bloomflex_PO_' + String(po.poNum).replace(/\//g, '-') + '.pdf', { scale: 2, margin: 8, compress: true })}
           >⬇ Download PDF</button>
           <button className="btn btn-s" onClick={onClose}>Close</button>
         </div>
