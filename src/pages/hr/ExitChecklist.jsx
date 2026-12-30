@@ -6,6 +6,7 @@ import { COMPANY_LOGO } from '../../lib/companyLogo.js';
 import { printElement, elementToPDF } from '../../lib/pdf.js';
 import { TypeTag } from '../MyTasks.jsx';
 import { err, ovlStyle, sheetStyle, experienceText } from './ui.jsx';
+import DateInput from '../../components/DateInput.jsx';
 
 // HRMS (Dec 2026) — marking an employee as left.
 //
@@ -211,7 +212,7 @@ export default function ExitChecklist({ emp, mode = 'leave', reasons, onClose, o
 
       {!left && (
         <div className="g4" style={{ alignItems: 'end' }}>
-          <div className="fg"><label htmlFor="ex-lwd">Last working day</label><input id="ex-lwd" type="date" value={lwd} onChange={(ev) => setLwd(ev.target.value)} /></div>
+          <div className="fg"><label htmlFor="ex-lwd">Last working day</label><DateInput id="ex-lwd" value={lwd} onChange={(ev) => setLwd(ev.target.value)} /></div>
           <div className="fg"><label>Total experience</label><div style={{ fontSize: 13, fontWeight: 600 }} aria-label="Experience">{experienceText(check.employee.joiningDate, lwd)}</div></div>
           <div className="fg" style={{ gridColumn: 'span 2' }}><label>Reason</label>
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12 }} role="radiogroup" aria-label="Reason for leaving">

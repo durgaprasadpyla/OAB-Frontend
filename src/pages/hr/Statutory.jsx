@@ -131,7 +131,7 @@ function MonthStatements({ month }) {
     const esi = [['ESI No', 'Name', 'Location', 'Days paid', 'Gross', 'Employee (0.75%)', 'Employer (3.25%)', 'Total']];
     rows.filter((r) => num(r.esi) > 0).forEach((r) => esi.push([r.esiNo || '', r.fullName, r.workLocation || '', r.paidDays, num(r.earnedGross), num(r.esi), num(r.esiEmployer), num(r.esi) + num(r.esiEmployer)]));
     const pt = [['Employee Id', 'Name', 'Salary for PT', 'Up to 15,000', '15,001 – 20,000', '20,001 and above', 'PT']];
-    rows.forEach((r) => { const v = num(r.subtotal); pt.push([r.empCode, r.fullName, v, v <= 15000 ? 1 : '', v > 15000 && v <= 20000 ? 1 : '', v > 20000 ? 1 : '', num(r.pt)]); });
+    rows.filter((r) => r.ptApplies !== false).forEach((r) => { const v = num(r.subtotal); pt.push([r.empCode, r.fullName, v, v <= 15000 ? 1 : '', v > 15000 && v <= 20000 ? 1 : '', v > 20000 ? 1 : '', num(r.pt)]); });
     exportSheets([{ name: 'EPF', rows: epf }, { name: 'ESI', rows: esi }, { name: 'PT', rows: pt }], `Statutory_${monthShort(month)}.xlsx`);
   }
   return (

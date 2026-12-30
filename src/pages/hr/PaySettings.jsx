@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { hrApi } from '../../api.js';
 import { fmtDate, today } from '../../lib/format.js';
 import { Problem, err, num, useHr } from './ui.jsx';
+import DateInput from '../../components/DateInput.jsx';
 
 // Pay settings (HR-SALARIES): the guest-house rent and the canteen meal split per unit —
 // "Unit 1 and Unit 2 rates editable in HR settings" — the weekly off of each unit and the
@@ -110,7 +111,7 @@ export default function PaySettings({ onChanged }) {
       <div className="card">
         <div className="ctitle">Holidays <span className="tag tgr">{holidays.length}</span></div>
         <div className="fbar">
-          <input type="date" value={hol.date} onChange={(e) => setHol({ ...hol, date: e.target.value })} aria-label="Holiday date" />
+          <DateInput value={hol.date} onChange={(e) => setHol({ ...hol, date: e.target.value })} aria-label="Holiday date" />
           <input placeholder="Name (e.g. Diwali)" value={hol.name} onChange={(e) => setHol({ ...hol, name: e.target.value })} aria-label="Holiday name" style={{ minWidth: 220 }} />
           <button className="btn btn-g" onClick={addHoliday}>＋ Add holiday</button>
         </div>

@@ -73,13 +73,13 @@ const EMPTY_EMP = {
   bankAccountName: '', bankAccountNo: '', bankIfsc: '', bankBranch: '',
   departmentId: '', designationId: '', reportingManagerId: '', employmentType: '', workLocation: '',
   aadhaarNo: '', panNo: '', previousEmployment: '', remarks: '', status: 'Active',
-  dutyHours: '', uanNo: '', esiNo: '', pfMemberId: '', tdsMonthly: '', otRate: '', pfApplicable: true, guestHouse: false,
+  dutyHours: '', uanNo: '', esiNo: '', pfMemberId: '', tdsMonthly: '', otRate: '', pfApplicable: true, esiApplicable: true, ptApplicable: true, guestHouse: false,
   salary: { ...EMPTY_SALARY },
 };
 /** An employee from the server as an editable draft (nulls → empty boxes). */
 function toDraft(e) {
   const d = { ...EMPTY_EMP, ...e, clEntitled: e.clEntitled ?? '', elEntitled: e.elEntitled ?? '', peerEmployeeId: e.peerEmployeeId ?? '',
-    assets: e.assets || [], access: e.access || [], pfApplicable: e.pfApplicable !== false, guestHouse: !!e.guestHouse,
+    assets: e.assets || [], access: e.access || [], pfApplicable: e.pfApplicable !== false, esiApplicable: e.esiApplicable !== false, ptApplicable: e.ptApplicable !== false, guestHouse: !!e.guestHouse,
     salary: { ...EMPTY_SALARY, ...(e.salary || {}) } };
   PAY_KEYS.forEach((k) => { d[k] = e[k] ?? ''; });
   ['gross', 'special', 'monthlyCash', 'apb'].forEach((k) => { d.salary[k] = d.salary[k] ?? ''; });
@@ -277,16 +277,20 @@ function SalaryDetails({ editing, setSal, setF }) {
           : <div />}
         {yesNo(`gh-${editing.id || 'new'}`, editing.guestHouse, (v) => setF({ guestHouse: v }), 'Stays in the company guest house')}
         {yesNo(`pf-${editing.id || 'new'}`, editing.pfApplicable, (v) => setF({ pfApplicable: v }), 'PF applies')}
+        {yesNo(`esi-${editing.id || 'new'}`, editing.esiApplicable, (v) => setF({ esiApplicable: v }), 'ESI applies')}
+        {yesNo(`pt-${editing.id || 'new'}`, editing.ptApplicable, (v) => setF({ ptApplicable: v }), 'PT applies')}
         <Field label="TDS a month (if in a tax bracket)" type="number" v={editing.tdsMonthly} on={(v) => setF({ tdsMonthly: v })} placeholder="0" />
         <Field label="OT rate per hour (optional)" type="number" v={editing.otRate} on={(v) => setF({ otRate: v })}
           placeholder={otHint ? `blank = ₹${otHint} (30-day month)` : 'blank = worked out'} />
         <Field label="UAN number (PF)" v={editing.uanNo} on={(v) => setF({ uanNo: v })} />
         <Field label="PF member ID" v={editing.pfMemberId} on={(v) => setF({ pfMemberId: v })} placeholder="e.g. TS/HYD/0012345/000/0000123" />
-        <Field label="ESI number" v={editing.esiNo} on={(v) => setF({ esiNo: v })} placeholder={hasGross && !c.esiApplies ? 'not needed above ₹21,000' : ''} />
+        <Field label="ESI number" v={editing.esiNo} on={(v) => setF({ esiNo: v })}
+          placeholder={editing.esiApplicable === false ? 'not needed (ESI: No)' : hasGross && !c.esiApplies ? 'not needed above ₹21,000' : ''} />
       </div>
       <div className="pg-sub" style={{ marginTop: 0 }}>
         Basic = 50% of the gross · HRA = 40% of basic · conveyance ₹800 and medical ₹700 up to a ₹21,000 gross (₹1,600 and ₹1,250 above) · other = the rest.
-        {hasGross ? (c.esiApplies ? ' ESI applies (gross up to ₹21,000).' : ' No ESI (gross above ₹21,000).') : ''}
+        {editing.esiApplicable === false ? ' No ESI (ESI applies: No).' : hasGross ? (c.esiApplies ? ' ESI applies (gross up to ₹21,000).' : ' No ESI (gross above ₹21,000).') : ''}
+        {editing.ptApplicable === false ? ' No professional tax (PT applies: No).' : ''}
         {' '}The UAN stays with the person across jobs; the PF member ID is the PF account number EPFO gives them here (printed as PF NO on the salary slip) — leave it blank if you only use the UAN.
         {' '}The cash part is a fixed amount, paid in full every month — it is not cut for leave or absent days.
         {' '}Guest-house rent and canteen rates are set under Salary processing → Pay settings. Without an OT rate, OT = (gross + special) ÷ days in the month ÷ hours a day.

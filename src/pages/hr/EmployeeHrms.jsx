@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { hrApi, tasksApi } from '../../api.js';
 import { err } from './ui.jsx';
+import DateInput from '../../components/DateInput.jsx';
 
 // HRMS (Dec 2026) — the employee form's new sections.
 //
@@ -189,7 +190,7 @@ export function GoalEligibility({ emp, onChanged, pending, onPending }) {
         {sub('12-week goal (Super Admin)')}
         <div className="fbar" style={{ marginBottom: 4 }}>
           <label className="cb"><input type="checkbox" checked={pe.on} aria-label="Eligible for a 12 week goal" onChange={(e) => onPending({ ...pe, on: e.target.checked })} /><span>Eligible for a 12 week goal</span></label>
-          {pe.on && <label style={{ fontSize: 12 }}>Start date <input type="date" value={pe.start || ''} aria-label="12 week goal start date" onChange={(e) => onPending({ ...pe, start: e.target.value })} /></label>}
+          {pe.on && <label style={{ fontSize: 12 }}>Start date <DateInput value={pe.start || ''} aria-label="12 week goal start date" onChange={(e) => onPending({ ...pe, start: e.target.value })} /></label>}
           <span className="pg-sub" style={{ margin: 0 }}>Saved with the employee — their login page then shows the 12-week score next to the task score.</span>
         </div>
       </>
@@ -214,7 +215,7 @@ export function GoalEligibility({ emp, onChanged, pending, onPending }) {
       {msg && <div className={'al al-' + msg.t}>{msg.text}</div>}
       <div className="fbar" style={{ marginBottom: 4 }}>
         <label className="cb"><input type="checkbox" checked={on} aria-label="Eligible for a 12 week goal" onChange={(e) => setOn(e.target.checked)} /><span>Eligible for a 12 week goal</span></label>
-        {on && <label style={{ fontSize: 12 }}>Start date <input type="date" value={start || ''} aria-label="12 week goal start date" onChange={(e) => setStart(e.target.value)} /></label>}
+        {on && <label style={{ fontSize: 12 }}>Start date <DateInput value={start || ''} aria-label="12 week goal start date" onChange={(e) => setStart(e.target.value)} /></label>}
         <button type="button" className="btn btn-s" onClick={() => save(false)}>Save</button>
         {cycle && <span className="pg-sub" style={{ margin: 0 }}>Current year: week {cycle.currentWeek} of 12, ends {new Date(cycle.endDate + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>}
       </div>

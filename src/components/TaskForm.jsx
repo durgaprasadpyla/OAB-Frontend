@@ -3,6 +3,8 @@
 // delegated ones (which may also be ad hoc — a one-off) and the Super Admin's edits all
 // use it. The server re-checks every rule; the form only says them early.
 
+import DateInput from './DateInput.jsx';
+
 export const FREQUENCIES = [
   { v: 'DAILY', l: 'Daily' },
   { v: 'WEEKLY', l: 'Weekly' },
@@ -79,7 +81,7 @@ export default function TaskForm({ value, onChange, allowAdhoc = false, idPrefix
         )}
         <div className="fg">
           <label htmlFor={`${idPrefix}-date`}>{dateLabel(t)}</label>
-          <input id={`${idPrefix}-date`} type="date" value={t.startDate || ''} onChange={(e) => set({ startDate: e.target.value })} />
+          <DateInput id={`${idPrefix}-date`} value={t.startDate || ''} onChange={(e) => set({ startDate: e.target.value })} />
         </div>
         <div className="fg">
           <label htmlFor={`${idPrefix}-time`}>{t.frequency === 'DAILY' ? 'Done by (time) *' : 'Done by (time)'}</label>

@@ -274,7 +274,7 @@ describe('HR salaries — Attendance grid', () => {
     expect(screen.getByRole('button', { name: 'Casual leave' })).toBeDisabled();   // no leave on the weekly off
     await userEvent.click(screen.getByRole('button', { name: /Worked on the weekly off — ＋ Give comp off/ }));
     const dlg = screen.getByRole('dialog', { name: 'Give a comp off' });
-    expect(within(dlg).getByLabelText('Day worked *')).toHaveValue(sunday);
+    expect(within(dlg).getByLabelText('Day worked *')).toHaveValue(sunday.split('-').reverse().join('/'));   // DD/MM/YYYY
     await userEvent.click(within(dlg).getByRole('button', { name: /Give comp off/ }));
     expect(within(dlg).getByText(/Give the remarks/)).toBeInTheDocument();
     fireEvent.change(within(dlg).getByLabelText('Remarks *'), { target: { value: 'Sunday dispatch' } });

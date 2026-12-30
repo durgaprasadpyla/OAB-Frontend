@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { hrApi } from '../../api.js';
 import { fmtDate, today } from '../../lib/format.js';
 import { err, num, ovlStyle, sheetStyle } from './ui.jsx';
+import DateInput from '../../components/DateInput.jsx';
 
 // Comp offs (client feedback, Dec 25): "Comp offs should be added by the HR in the employee
 // details with the remarks. When we press on the comp offs, the number should give me the
@@ -138,7 +139,7 @@ export function GiveCompOff({ employee, workedOn = '', onDone, onClose }) {
         <div className="pg-sub" style={{ marginTop: 0 }}>For working on a weekly off or a holiday. It is taken later as a CO day on the attendance grid or Leave details.</div>
         {error && <div className="al al-r">{error}</div>}
         <div className="g2">
-          <div className="fg"><label htmlFor="gco-worked">Day worked *</label><input id="gco-worked" type="date" value={f.workedOn} max={today()} onChange={(e) => setF({ ...f, workedOn: e.target.value })} /></div>
+          <div className="fg"><label htmlFor="gco-worked">Day worked *</label><DateInput id="gco-worked" value={f.workedOn} max={today()} onChange={(e) => setF({ ...f, workedOn: e.target.value })} /></div>
           <div className="fg"><label htmlFor="gco-days">Days *</label><input id="gco-days" type="number" min="0.5" step="0.5" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} /></div>
         </div>
         <div className="fg"><label htmlFor="gco-note">Remarks *</label>

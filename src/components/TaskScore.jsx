@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import DateInput from './DateInput.jsx';
 
 // HRMS task score — the widget on the employee's task page (and the manager's and Super
 // Admin's lists) and the breakdown it opens. The client's rules:
@@ -204,8 +205,8 @@ export function ScoreBreakdown({ title, load, onClose, initialPeriod = 'THIS_WEE
         </div>
         {period === 'CUSTOM' && (
           <div className="fbar">
-            <label style={{ fontSize: 12 }}>From <input type="date" value={range.from} aria-label="Score from" onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
-            <label style={{ fontSize: 12 }}>To <input type="date" value={range.to} aria-label="Score to" onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
+            <label style={{ fontSize: 12 }}>From <DateInput value={range.from} aria-label="Score from" onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
+            <label style={{ fontSize: 12 }}>To <DateInput value={range.to} aria-label="Score to" onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
           </div>
         )}
         {state.score && <div className="pg-sub" style={{ marginTop: 0 }}>{fmtRange(state.score.from, state.score.to)}</div>}

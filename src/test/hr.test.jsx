@@ -207,6 +207,11 @@ describe('HR — Employee details', () => {
     await userEvent.type(screen.getByLabelText('Last Name'), 'Dev');
     await userEvent.selectOptions(screen.getByLabelText('Employment Type'), 'Permanent');
     await userEvent.selectOptions(screen.getByLabelText('Work Location'), 'Head Office');
+    // Client 30.12: dates are typed day / month / year — the slashes go in by themselves
+    const joined = screen.getByLabelText('Date of Joining');
+    expect(joined).toHaveAttribute('placeholder', 'DD/MM/YYYY');
+    await userEvent.type(joined, '05012026');
+    expect(joined).toHaveValue('05/01/2026');
     fireEvent.change(screen.getByLabelText('Actual gross salary'), { target: { value: '18000' } });
     fireEvent.change(screen.getByLabelText('Special allowance'), { target: { value: '2000' } });
     fireEvent.change(screen.getByLabelText('APB (a year)'), { target: { value: '10000' } });
@@ -220,7 +225,11 @@ describe('HR — Employee details', () => {
     expect(parts).toHaveTextContent('Actual medical₹700');
     expect(parts).toHaveTextContent('Actual other₹3,900');
     expect(parts).toHaveTextContent('Actual net salary₹20,000');
-    expect(screen.getByText(/ESI applies/)).toBeInTheDocument();
+    expect(screen.getByText(/ESI applies \(gross up to/)).toBeInTheDocument();
+    // Client 30.12: ESI and PT have a Yes / No like PF — Yes unless changed
+    expect(within(screen.getByRole('radiogroup', { name: 'ESI applies' })).getByLabelText('Yes')).toBeChecked();
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'PT applies' })).getByLabelText('No'));
+    expect(screen.getByText(/No professional tax \(PT applies: No\)/)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText('APB to be paid'), '2');
     await userEvent.selectOptions(screen.getByLabelText('APB payable month 1'), '4');
     await userEvent.selectOptions(screen.getByLabelText('APB payable month 2'), '10');
@@ -234,6 +243,7 @@ describe('HR — Employee details', () => {
     expect(post.body.salary).toMatchObject({ gross: '18000', special: '2000', apb: '10000', monthlyCash: '5000', apbPayoutCount: 2, apbMonth1: '4', apbMonth2: '10' });
     expect(post.body.salary.ctc).toBeUndefined();
     expect(post.body).toMatchObject({ dutyHours: '12', guestHouse: true, pfApplicable: true, uanNo: null, tdsMonthly: null, otRate: null });
+    expect(post.body).toMatchObject({ esiApplicable: true, ptApplicable: false, joiningDate: '2026-01-05' });
     expect(post.body.id).toBeUndefined();
     expect(post.body.docs).toBeUndefined();
   });

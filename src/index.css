@@ -30,6 +30,15 @@ input,select,textarea,button{font-family:inherit}
 .fg input,.fg select{height:34px;border:1px solid var(--bd);border-radius:7px;padding:0 10px;font-size:13px;color:var(--ink);background:var(--wh);outline:none;transition:border .15s}
 .fg input:focus,.fg select:focus{border-color:var(--g);box-shadow:0 0 0 3px rgba(27,107,58,.08)}
 .fg input[readonly]{background:var(--bg);color:var(--i3)}
+/* DD/MM/YYYY date box (components/DateInput.jsx): a text box + a calendar button over a hidden browser date box */
+.date-in{position:relative;display:inline-block;vertical-align:middle}
+.date-in-block,.fg .date-in{display:block}
+.fg .date-in input[type=text],.date-in-block input[type=text]{width:100%;box-sizing:border-box}
+.date-in input[type=text],.fg .date-in input[type=text]{padding-right:30px}
+.date-in-btn{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;font-size:13px;line-height:1;padding:3px;opacity:.7}
+.date-in-btn:hover{opacity:1}
+.date-in-btn:disabled{cursor:default;opacity:.3}
+.date-in input.date-in-pick{position:absolute;right:0;bottom:0;width:1px;height:1px;min-height:0;opacity:0;border:0;padding:0;margin:0;pointer-events:none}
 .fg textarea{border:1px solid var(--bd);border-radius:7px;padding:6px 10px;font-size:13px;color:var(--ink);background:var(--wh);outline:none;transition:border .15s;resize:vertical}
 .fg textarea:focus{border-color:var(--g);box-shadow:0 0 0 3px rgba(27,107,58,.08)}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

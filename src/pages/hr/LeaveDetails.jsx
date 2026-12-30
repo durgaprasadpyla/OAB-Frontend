@@ -4,6 +4,7 @@ import { fmtDate, today, inr } from '../../lib/format.js';
 import { exportAOA } from '../../lib/xlsx.js';
 import { useHr, Problem, err, num } from './ui.jsx';
 import { CompOffCount } from './CompOffs.jsx';
+import DateInput from '../../components/DateInput.jsx';
 
 // HRMS (Dec 2026) — Leave details. HR books the leave; employees do not apply.
 //
@@ -140,8 +141,8 @@ export default function LeaveDetails() {
               <div className="al al-y">No casual / earned split is set for {emp.fullName} yet — set CL and EL on Employee details (or use the default below). Loss of pay can still be booked.</div>
             )}
             <div className="g4" style={{ alignItems: 'end' }}>
-              <div className="fg"><label htmlFor="lv-from">From</label><input id="lv-from" type="date" value={draft.fromDate} onChange={(e) => setDraft({ ...draft, fromDate: e.target.value, toDate: draft.toDate < e.target.value ? e.target.value : draft.toDate })} /></div>
-              <div className="fg"><label htmlFor="lv-to">To</label><input id="lv-to" type="date" value={draft.toDate} min={draft.fromDate} onChange={(e) => setDraft({ ...draft, toDate: e.target.value })} /></div>
+              <div className="fg"><label htmlFor="lv-from">From</label><DateInput id="lv-from" value={draft.fromDate} onChange={(e) => setDraft({ ...draft, fromDate: e.target.value, toDate: draft.toDate < e.target.value ? e.target.value : draft.toDate })} /></div>
+              <div className="fg"><label htmlFor="lv-to">To</label><DateInput id="lv-to" value={draft.toDate} min={draft.fromDate} onChange={(e) => setDraft({ ...draft, toDate: e.target.value })} /></div>
               <div className="fg" style={{ gridColumn: 'span 2' }}>
                 <label>Type of leave</label>
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, minHeight: 30, alignItems: 'center' }} role="radiogroup" aria-label="Type of leave">

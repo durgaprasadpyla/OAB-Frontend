@@ -12,6 +12,10 @@
 Nobody else can open HR. The server refuses HR data to every other login, so even a direct link
 shows *"You do not have permission to view HR data."*
 
+**Dates** are shown and typed as **DD/MM/YYYY** (day, month, year) all through HR and the task
+pages. Type the date (the slashes go in by themselves: `24122026` becomes `24/12/2026`) or click
+📅 in the box to pick it from a calendar.
+
 ## How to sign in and where you land
 
 1. Sign in on the **Sign in to Bloomflex** page with the username and password you were given.
@@ -106,7 +110,8 @@ Select the **radio button** next to a name to bring that employee to the top of 
    - **APB (a year)**, **APB to be paid** (**Once** or **Twice** — twice means two halves) and the
      **APB payable month(s)**.
    - **Stays in the company guest house** (Yes / No — the rent of their work location is deducted
-     every month) and **PF applies** (Yes / No).
+     every month), **PF applies**, **ESI applies** and **PT applies** (each Yes / No; Yes unless
+     changed). With **No**, that deduction is not taken and the employee is left off its statement.
    - **TDS a month (if in a tax bracket)** and **OT rate per hour (optional)** — left blank, the OT
      rate is (gross + special) ÷ days in the month ÷ hours a day, and the box shows that figure.
    - **UAN number (PF)**, **PF member ID** and **ESI number** — they print on the pay slip and the
@@ -244,7 +249,8 @@ employee form, the way the November 2026 payroll workbook does it:
 - **Earned** = the actual salary × paid days ÷ days in the month, part by part (basic, HRA, …).
 - **OT** = OT hours × the OT rate. **Arrears** (typed in) are added.
 - **Deductions**: PF (12% of the earned basic, capped at a ₹25,000 basic, when PF applies), ESI
-  (0.75%, for a gross up to ₹21,000), PT (₹0 up to ₹15,000, ₹150 up to ₹20,000, ₹200 above), canteen
+  (0.75%, for a gross up to ₹21,000, when ESI applies), PT (₹0 up to ₹15,000, ₹150 up to ₹20,000,
+  ₹200 above, when PT applies), canteen
   (canteen days × the employee's share of a meal), guest-house rent, the advance instalment and TDS.
 - **Net salary** = earned + OT + arrears − deductions. The **cash part** is paid by hand; the rest
   goes to the bank. The cash part is **fixed per month**: it is paid in full however many days
@@ -262,6 +268,12 @@ figure to change it for this month. Click away to save.
 not marked on the attendance grid*, *No bank account — not in the bank report*, or an advance more
 than what is still owed. A salary with no gross, deductions above the salary or a month still to
 come cannot be ticked.
+
+A month is paid on the salary in force on its last day, while the employee form shows the salary in
+force today. When the gross was entered on a salary dated after the month (for example, the first
+salary is dated the day it was saved if the form had no joining date yet), the month uses that gross
+and says so: *Gross taken from the salary dated …*. Check the figure before paying; the dates are under
+Increments & Bonus → History.
 
 **Paying**
 

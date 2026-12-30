@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import DateInput from '../../components/DateInput.jsx';
 
 // Small building blocks shared by the HR workspace (HR.jsx) and its HRMS tabs
 // (leave, tasks, the exit checklist, the employee form's extra sections).
@@ -38,8 +39,11 @@ export function Field({ label, v, on, type = 'text', disabled, placeholder, aria
   return (
     <div className="fg">
       <label>{label}</label>
-      <input type={type} value={v ?? ''} disabled={disabled} placeholder={placeholder}
-        aria-label={ariaLabel || label.replace(' *', '')} onChange={(e) => on(e.target.value)} />
+      {type === 'date'
+        ? <DateInput value={v ?? ''} disabled={disabled} placeholder={placeholder}
+            aria-label={ariaLabel || label.replace(' *', '')} onChange={(e) => on(e.target.value)} />
+        : <input type={type} value={v ?? ''} disabled={disabled} placeholder={placeholder}
+            aria-label={ariaLabel || label.replace(' *', '')} onChange={(e) => on(e.target.value)} />}
     </div>
   );
 }

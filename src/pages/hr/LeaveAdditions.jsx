@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { hrApi } from '../../api.js';
 import { fmtDate, today } from '../../lib/format.js';
 import { Problem, err, num, useHr } from './ui.jsx';
+import DateInput from '../../components/DateInput.jsx';
 
 // HR-SALARIES "LEAVE ADDITIONS": casual leaves given at joining, "a provision to add ELs"
 // and "a provision to enter comp offs". Each addition goes into the balance on Leave
@@ -71,8 +72,8 @@ export default function LeaveAdditions() {
         </div>
         <div className="fg"><label htmlFor="la-days">Days</label><input id="la-days" type="number" min="0.5" step="0.5" value={d.days} onChange={(e) => setD({ ...d, days: e.target.value })} placeholder={d.code === 'CO' ? '1' : 'e.g. 12'} /></div>
         {d.code === 'CO'
-          ? <div className="fg"><label htmlFor="la-worked">Day worked (weekly off / holiday)</label><input id="la-worked" type="date" value={d.workedOn} max={today()} onChange={(e) => setD({ ...d, workedOn: e.target.value })} /></div>
-          : <div className="fg"><label htmlFor="la-on">Added on</label><input id="la-on" type="date" value={d.creditDate} onChange={(e) => setD({ ...d, creditDate: e.target.value })} /></div>}
+          ? <div className="fg"><label htmlFor="la-worked">Day worked (weekly off / holiday)</label><DateInput id="la-worked" value={d.workedOn} max={today()} onChange={(e) => setD({ ...d, workedOn: e.target.value })} /></div>
+          : <div className="fg"><label htmlFor="la-on">Added on</label><DateInput id="la-on" value={d.creditDate} onChange={(e) => setD({ ...d, creditDate: e.target.value })} /></div>}
       </div>
       <div className="fbar" style={{ marginBottom: 6 }}>
         {emp ? (
