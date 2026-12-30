@@ -3,7 +3,7 @@
 //
 // This deliberately does NOT re-draw the invoice with jsPDF text primitives. The
 // invoice, proforma and packing list are laid out in HTML/CSS (InvoiceDoc.jsx,
-// ProformaDoc.jsx, PackingListDoc.jsx); capturing that markup is what guarantees
+// ProformaDoc.jsx, PackingListModal.jsx); capturing that markup is what guarantees
 // the PDF is the same sheet the user sees on screen and prints — which is the whole
 // point. A second, hand-drawn layout would drift from it on the first edit.
 //
@@ -13,8 +13,8 @@
 
 /** The invoice recipe: 300-dpi-class capture, 8 mm margins, compressed. */
 export const INVOICE_PDF = { scale: 3, margin: 8, compress: true, onePage: true };
-/** The proforma / packing-list recipe production uses: scale 2, full bleed. */
-export const PLAIN_PDF = { scale: 2, margin: 0, compress: false };
+/** The packing list: the print sheet's own 12 mm margins, never cut through a row. */
+export const PACKING_PDF = { scale: 3, margin: 12, compress: true, keepRows: true };
 
 /**
  * Capture one document node into an A4 portrait PDF and download it.
@@ -28,7 +28,7 @@ export async function saveDocPdf(el, filename, opts = {}) {
   if (!window.html2canvas) throw new Error('html2canvas is not loaded');
   const JsPDF = window.jspdf && window.jspdf.jsPDF;
   if (!JsPDF) throw new Error('jsPDF is not loaded');
-  const { scale = 3, margin = 8, compress = true, onePage = false } = opts;
+  const { scale = 3, margin = 8, compress = true, onePage = false, keepRows = false } = opts;
 
   const canvas = await window.html2canvas(el, {
     scale,
@@ -58,10 +58,18 @@ export async function saveDocPdf(el, filename, opts = {}) {
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pageW - w) / 2, margin, w, contentH);
   } else {
     const pxPerPage = Math.floor((contentH / imgH) * canvas.height);
+    // Where a page may end: the foot of each table row (keepRows), else anywhere.
+    const top = el.getBoundingClientRect().top;
+    const feet = keepRows
+      ? [...el.querySelectorAll('tr')].map((r) => Math.round((r.getBoundingClientRect().bottom - top) * scale)) : [];
     let srcY = 0;
     let page = 0;
     while (srcY < canvas.height - 1) {
-      const srcH = Math.min(pxPerPage, canvas.height - srcY);
+      let srcH = Math.min(pxPerPage, canvas.height - srcY);
+      if (srcY + srcH < canvas.height) {
+        const foot = Math.max(0, ...feet.filter((y) => y > srcY && y <= srcY + srcH));
+        if (foot) srcH = foot - srcY;
+      }
       const pc = document.createElement('canvas');
       pc.width = canvas.width;
       pc.height = srcH;

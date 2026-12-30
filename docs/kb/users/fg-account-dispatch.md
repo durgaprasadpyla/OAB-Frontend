@@ -248,6 +248,10 @@ proforma and packing list comes from the dispatch form:
 1. Click **📦 Create Packing List** (or **📦 PL** on a register row).
 2. One section per invoice line opens. If the spec has a **Qty per Bag** in its JSS, the bag
    ranges are pre-filled (full bags plus one remainder bag); otherwise fill in bag ranges by hand.
+   Items billed in **Kgs** or **Mtrs** are always filled in by hand, and take decimals (25.5).
+   Every line and total prints in the item's own invoice unit; an invoice with both shows each
+   total separately (*520.5 kgs + 45,000 pcs*). A red note warns when the bags add up to more
+   than the invoice.
 3. Use **🖨 Print**, **⬇ Download PDF**, **💾 Save & Close** or **✕ Close**. Closing saves the bag
    ranges with the invoice, so the register re-opens them later. A green dot (**📦 PL ●**) marks
    invoices with a saved packing list.

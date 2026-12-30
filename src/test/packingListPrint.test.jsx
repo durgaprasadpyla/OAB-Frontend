@@ -87,3 +87,58 @@ describe('buildAutoPackingList — pre-seeds bags from the spec Qty per Bag, sta
     expect(z.totalQty).toBe(40);
   });
 });
+
+// 30.12: Creamline's list (BL/26-27/723) said "Invoice Qty: 225 kgs" over bags in "pcs".
+describe('packing list prints in the item\'s own unit', () => {
+  const bag = (from, to, qty) => ({ from, to, qty });
+  const film = { jobName: 'Vanilla Sandwich', spec: 'KG1', totalQty: 225, dispatchForm: 'roll', bags: [bag(1, 1, 79), bag(2, 2, 80), bag(3, 3, 66)] };
+  const pouch = { jobName: 'Pouch A', spec: 'PC1', totalQty: 100, dispatchForm: 'pouch', bags: [bag(1, 2, 50)] };
+  const print = (list) => {
+    const { win } = stubPrintWindow();
+    render(<Harness initial={list} />);
+    fireEvent.click(screen.getByRole('button', { name: /🖨 Print/i }));
+    return win.written;
+  };
+  const openRow = (over) => ({ ...film, bags: [{ from: 1, to: '', qty: '' }], ...over });
+
+  it('shows kgs on every line and total of a Kgs item, on screen and in print', () => {
+    const html = print([film]);
+    expect(html).toContain('1 bag(s) = 79 kgs');
+    expect(html.match(/3 bags \| 225 kgs/g)).toHaveLength(2);
+    expect(html).not.toContain('pcs');
+    expect(document.querySelector('#pl-doc').textContent).not.toContain('pcs');
+  });
+
+  it('keeps kgs and pcs apart in the grand total', () => {
+    expect(print([film, pouch])).toContain('5 bags | 225 kgs + 100 pcs');
+  });
+
+  it('takes decimal weights for Kgs and whole numbers for pieces', () => {
+    render(<Harness initial={[openRow(), { ...pouch, bags: [{ from: 1, to: 1, qty: '' }] }]} />);
+    const type = (i, value) => fireEvent.change(screen.getAllByLabelText('Qty per bag')[i], { target: { value } });
+    type(0, '25.'); expect(screen.getAllByLabelText('Qty per bag')[0]).toHaveValue('25.');
+    type(0, '25.5'); type(1, '10.7');
+    fireEvent.change(screen.getAllByLabelText('Bag to')[0], { target: { value: '2' } });
+    expect(screen.getByText('2 bags × 25.5 = 51 kgs')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Qty per bag')[1]).toHaveValue('10');
+  });
+
+  it('auto-fill puts the balance in a last bag instead of going over the invoice', () => {
+    render(<Harness initial={[openRow({ bags: [{ from: 1, to: '', qty: 50 }] })]} />);
+    fireEvent.click(screen.getByRole('button', { name: /Auto-fill/ }));
+    expect(screen.getByText('4 bags × 50 = 200 kgs')).toBeInTheDocument();
+    expect(screen.getByText('1 bags × 25 = 25 kgs')).toBeInTheDocument();
+    expect(screen.getByText('✓ Complete')).toBeInTheDocument();
+  });
+
+  it('warns when the bags add up to more than the invoice', () => {
+    render(<Harness initial={[{ ...film, bags: [bag(1, 3, 80)] }]} />);
+    expect(screen.getByText(/15 kgs more than the invoice/)).toBeInTheDocument();
+    expect(screen.queryByText('✓ Complete')).toBeNull();
+  });
+
+  it('does not split a Kgs line by the pieces-per-bag figure', () => {
+    const [k] = buildAutoPackingList([{ spec: 'KG1', qty: 225.5 }], () => 50, () => 'Kgs');
+    expect(k).toMatchObject({ totalQty: 225.5, bags: [{ from: 1, to: '', qty: '' }] });
+  });
+});

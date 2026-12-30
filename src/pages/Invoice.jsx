@@ -246,7 +246,7 @@ export default function Invoice() {
 
   function openPackingList() {
     if (!plItems.length && pendInv) {
-      setPlItems(buildAutoPackingList(pendInv, qtyPerBagOf));
+      setPlItems(buildAutoPackingList(pendInv, qtyPerBagOf, (l) => invoiceUnitFor(l, mods)));
     }
     setShowPL(true);
   }
@@ -484,7 +484,7 @@ export default function Invoice() {
         onPackingList={(e) => {
           loadRegister(e);
           if (!(e.packingList || []).length) {
-            setPlItems(buildAutoPackingList(e.items || [], qtyPerBagOf));
+            setPlItems(buildAutoPackingList(e.items || [], qtyPerBagOf, (l) => invoiceUnitFor(l, mods)));
           }
           setShowPL(true);
         }}
