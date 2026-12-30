@@ -5,6 +5,7 @@ import { specFor } from '../lib/specs.js';
 import { sheetForJobType } from '../lib/jssSpec.js';
 import { orderPrice } from '../lib/pricing.js';
 import { invoiceUnitFor } from '../lib/jssUom.js';
+import { balanceQtyFor, metresForKg } from '../lib/invoiceBalance.js';
 import { ordersApi } from '../api.js';
 import { useApi } from '../lib/useApi.js';
 import { getCustByLoc, getCustLocations } from '../lib/master.js';
@@ -142,12 +143,16 @@ export default function Invoice() {
       const b = invBalance(r);
       // FG allocated to this SO is consumed automatically, up to the invoice qty —
       // it is never entered by hand. (buildInvoice)
-      const fgToUse = Math.min(qty, num(r.fg));
+      // 30.12: a roll billed in Kgs comes off the order in metres
+      const off = balanceQtyFor(r, specFor(mods.jss, r.spec), invoiceUnitFor(r, mods), qty, e.metres, b);
+      const fgToUse = Math.min(off.qty, num(r.fg));
       if (qty <= 0) return alert('Enter qty > 0 for: ' + (r.jobName || r.spec));
-      if (qty > b) return alert(`Invoice qty (${qty.toLocaleString('en-IN')}) exceeds available balance (${b.toLocaleString('en-IN')}) for:\n${r.jobName || r.spec}`);
+      if (off.convert && off.qty <= 0) return alert('Enter the order quantity to deduct for: ' + (r.jobName || r.spec));
+      if (off.convert && off.qty > b) return alert(`${qty.toLocaleString('en-IN')} Kgs is ${off.qty.toLocaleString('en-IN')} on the order, more than the available balance (${b.toLocaleString('en-IN')}) for:\n${r.jobName || r.spec}\n\nCheck the Kgs, or correct the order quantity to deduct.`);
+      if (!off.convert && qty > b) return alert(`Invoice qty (${qty.toLocaleString('en-IN')}) exceeds available balance (${b.toLocaleString('en-IN')}) for:\n${r.jobName || r.spec}`);
       out.push({
         key: sheetForJobType(r.jobType), so: r.so, spec: r.spec, jobName: r.jobName,
-        qty, rate, fgToUse, lineTotal: qty * rate, dispatchForm: r.dispatchForm || '',
+        qty, rate, fgToUse, ...(off.convert ? { balanceQty: off.qty } : {}), lineTotal: qty * rate, dispatchForm: r.dispatchForm || '',
         // The printed sheet shows the PO date and falls back to the dispatch location
         // for a missing Ship To, so both travel with the line. (renderInvoiceDoc)
         poDate: r.poDate || '', dispLoc: r.dispLoc || '',
@@ -198,6 +203,7 @@ export default function Invoice() {
       const lineItems = pendInv.map((p) => ({
         so: p.so, spec: p.spec, jobName: p.jobName, qty: p.qty, rate: p.rate,
         fgToUse: p.fgToUse, dispatchForm: p.dispatchForm,
+        ...(p.balanceQty ? { balanceQty: p.balanceQty } : {}),
       }));
       if (!pendInv.idemKey) pendInv.idemKey = 'inv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
       const resp = await ordersApi.createInvoice({ header, lines: lineItems, packingList: [] }, pendInv.idemKey);
@@ -381,6 +387,11 @@ export default function Invoice() {
                 {poRows.map((r) => {
                   const b = invBalance(r);
                   const e = lines[r.so] || {};
+                  const unit = invoiceUnitFor(r, mods);
+                  const jssRow = specFor(mods.jss, r.spec);
+                  const off = balanceQtyFor(r, jssRow, unit, e.qty, e.metres, b);
+                  const perKg = off.convert ? metresForKg(r, jssRow, 1000) : null;   // metres in 1000 kg
+                  const maxTxt = !off.convert ? `max ${dash(b)}` : (perKg ? `about ${dash(Math.floor((b * 1000) / perKg))} left` : '');
                   return (
                     <div key={r.so} style={{ marginBottom: 10, padding: 10, background: 'var(--bg)', borderRadius: 7, border: '1px solid var(--bd)' }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
@@ -391,8 +402,8 @@ export default function Invoice() {
                         </span>
                       </label>
                       <div className="g3">
-                        <div><div style={{ fontSize: 9, color: 'var(--i3)', marginBottom: 2 }}>Invoice Qty in {invoiceUnitFor(r, mods)} (max {dash(b)})</div>
-                          <input type="number" min="1" max={b} placeholder="0" disabled={b <= 0} title={b <= 0 ? 'No balance left' : undefined} value={e.qty ?? ''} onChange={(ev) => setLine(r.so, { qty: ev.target.value })} style={inpS} /></div>
+                        <div><div style={{ fontSize: 9, color: 'var(--i3)', marginBottom: 2 }}>Invoice Qty in {unit}{maxTxt && ` (${maxTxt})`}</div>
+                          <input type="number" min="1" max={off.convert ? undefined : b} placeholder="0" disabled={b <= 0} title={b <= 0 ? 'No balance left' : undefined} value={e.qty ?? ''} onChange={(ev) => setLine(r.so, { qty: ev.target.value })} style={inpS} /></div>
                         {/* FG is consumed automatically up to the invoice qty — read-only,
                             exactly as the .iv-fguse cell is in production. */}
                         <div><div style={{ fontSize: 9, color: 'var(--i3)', marginBottom: 2 }}>FG to be used (auto)</div>
@@ -401,11 +412,23 @@ export default function Invoice() {
                               ? 'FG allocated to this SO is consumed automatically, up to the invoice quantity. Any FG beyond the invoice qty stays with the SO.'
                               : 'No FG allocated to this SO'}
                             style={{ ...inpS, display: 'flex', alignItems: 'center', background: 'var(--bg)', fontWeight: 600, color: num(r.fg) > 0 ? '#E67E22' : 'var(--i3)' }}
-                          >{num(r.fg) > 0 ? dash(Math.min(num(e.qty), num(r.fg))) + ' of ' + dash(r.fg) : '—'}</div>
+                          >{num(r.fg) > 0 ? dash(Math.min(off.qty, num(r.fg))) + ' of ' + dash(r.fg) : '—'}</div>
                         </div>
                         <div><div style={{ fontSize: 9, color: 'var(--i3)', marginBottom: 2 }}>Rate per Piece (₹)</div>
                           <input type="number" step="0.01" min="0" placeholder="0.00" value={e.rate ?? ''} onChange={(ev) => setLine(r.so, { rate: ev.target.value })} style={inpS} /></div>
                       </div>
+                      {off.convert && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap', fontSize: 11 }}>
+                          <label htmlFor={'off-' + r.so} style={{ fontSize: 11, fontWeight: 600, margin: 0 }}>{perKg ? 'Metres off the order' : 'Order quantity to deduct'}</label>
+                          <input id={'off-' + r.so} type="number" min="1" disabled={b <= 0} value={e.metres ?? ''} placeholder={off.auto ? String(off.auto) : '0'}
+                            onChange={(ev) => setLine(r.so, { metres: ev.target.value })} style={{ ...inpS, width: 110 }} />
+                          <span style={{ color: off.qty > b ? 'var(--red)' : 'var(--i3)' }}>
+                            {off.qty > b ? `More than the balance of ${dash(b)}`
+                              : off.qty > 0 ? `Balance after this invoice: ${dash(b - off.qty)}`
+                                : perKg ? 'Worked out from the film width and GSM' : 'Type it in the same unit as the order'}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

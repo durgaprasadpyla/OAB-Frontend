@@ -223,6 +223,10 @@ proforma and packing list comes from the dispatch form:
 - The Super Admin can change the printed unit per dispatch form under **Dashboard → 🧩 Drop-down
   selections → Invoice unit per dispatch form**.
 - The unit appears on the quantity label in **SKUs & Pricing** so you know what you are entering.
+- For a roll billed in Kgs, **Metres off the order** shows how many metres come off the balance:
+  *metres = kg × 1000 ÷ (film width in m × GSM)*. Type the actual metres there if they differ.
+  If the JSS has no film width or GSM, or the job is a shrink sleeve, the box is called **Order
+  quantity to deduct** and must be typed, in the same unit as the order.
 
 ### Transport / freight
 
@@ -379,8 +383,8 @@ The order runs through V6: post a dispatch on **⚙ Operations → FG & Dispatch
 **Transport borne by** is set to **Bloomflex**, so the freight is not billed to the customer.
 
 **A roll invoice shows Kgs but the order is in metres.**
-That is intentional — the printed unit comes from **Invoice unit per dispatch form**; the order
-balance stays in metres.
+That is intentional — the customer is billed in Kgs and the order balance stays in metres. The
+invoice screen converts the Kgs to metres before reducing the balance.
 
 **Clicking PDF in the register did not download anything.**
 By design it only opens the invoice. Use **⬇ Save as PDF** above the sheet.

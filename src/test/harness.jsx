@@ -149,7 +149,7 @@ export function installFetch(modules, { conflictOnce = {}, forbidRead = {}, fail
         const cost = (prices[ln.spec] && num(prices[ln.spec].costPrice)) || 0;
         margin += (rate - cost) * qty;
         const row = findRow(oab, ln.so);
-        if (row) { row.invDisp = num(row.invDisp) + qty; if (num(ln.fgToUse) > 0) row.fg = Math.max(0, num(row.fg) - num(ln.fgToUse)); }
+        if (row) { row.invDisp = num(row.invDisp) + (num(ln.balanceQty) || qty); if (num(ln.fgToUse) > 0) row.fg = Math.max(0, num(row.fg) - num(ln.fgToUse)); }
         items.push({ spec: ln.spec, jobName: ln.jobName, rate, qty, dispatchForm: ln.dispatchForm });
       });
       const h = body.header || {};
